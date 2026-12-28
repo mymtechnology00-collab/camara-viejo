@@ -15,11 +15,7 @@ data class RtspProbeResult(
     val authScheme: String?,
     val server: String?,
     val hasVideoMedia: Boolean,
-    val error: String?,
-    val videoCodecs: List<String> = emptyList(),
-    val audioCodecs: List<String> = emptyList(),
-    val resolution: String? = null,
-    val sdpControl: String? = null
+    val error: String?
 )
 
 object RtspProbe {
@@ -78,8 +74,7 @@ object RtspProbe {
         val publicMethods = headers["public"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         val challenge = headers["www-authenticate"] ?: headers["proxy-authenticate"]
         val scheme = challenge?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.take(24)
-        val sdpSummary = if (body.isNotBlank()) SdpParser.parse(body) else null
-        val hasVideo = sdpSummary?.hasVideo == true
+        val hasVideo = body.lineSequence().any { it.trim().startsWith("m=video", ignoreCase = true) }
         return RtspProbeResult(
             method = method,
             responded = true,
@@ -90,11 +85,7 @@ object RtspProbe {
             authScheme = scheme,
             server = headers["server"]?.take(120),
             hasVideoMedia = hasVideo,
-            error = null,
-            videoCodecs = sdpSummary?.videoCodecs.orEmpty(),
-            audioCodecs = sdpSummary?.audioCodecs.orEmpty(),
-            resolution = sdpSummary?.resolution,
-            sdpControl = sdpSummary?.control
+            error = null
         )
     }
 

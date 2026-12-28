@@ -10,9 +10,7 @@ import com.camprobe.diagnostic.scanner.BleScanner
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     val database: CamProbeDatabase by lazy {
-        Room.databaseBuilder(appContext, CamProbeDatabase::class.java, "camprobe.db")
-            .addMigrations(CamProbeDatabase.MIGRATION_1_2)
-            .build()
+        Room.databaseBuilder(appContext, CamProbeDatabase::class.java, "camprobe.db").build()
     }
     val settings: SettingsStore by lazy { SettingsStore(appContext) }
     val repository: CamProbeRepository by lazy { CamProbeRepository(appContext, database, settings) }

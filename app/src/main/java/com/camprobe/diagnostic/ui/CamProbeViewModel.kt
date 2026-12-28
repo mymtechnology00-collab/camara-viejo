@@ -6,13 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.camprobe.diagnostic.CamProbeApp
 import com.camprobe.diagnostic.data.local.BleObservationEntity
 import com.camprobe.diagnostic.data.local.CloudSnapshotEntity
-import com.camprobe.diagnostic.data.local.ComparisonEntity
-import com.camprobe.diagnostic.data.local.ConnectivityScenarioEntity
-import com.camprobe.diagnostic.data.local.GattEventEntity
-import com.camprobe.diagnostic.data.local.NetworkServiceEntity
-import com.camprobe.diagnostic.data.local.QrAnalysisEntity
-import com.camprobe.diagnostic.data.local.VideoAnalysisEntity
-import com.camprobe.diagnostic.data.local.WifiSnapshotEntity
 import com.camprobe.diagnostic.data.local.DeviceEntity
 import com.camprobe.diagnostic.data.local.FindingEntity
 import com.camprobe.diagnostic.data.local.GattRecordEntity
@@ -22,9 +15,7 @@ import com.camprobe.diagnostic.data.local.SessionEntity
 import com.camprobe.diagnostic.domain.model.AnalysisProgress
 import com.camprobe.diagnostic.domain.model.BleDeviceInfo
 import com.camprobe.diagnostic.domain.model.CloudScenario
-import com.camprobe.diagnostic.domain.model.ConnectivityScenario
 import com.camprobe.diagnostic.domain.model.GattCharacteristicData
-import com.camprobe.diagnostic.domain.model.GattEventData
 import com.camprobe.diagnostic.domain.model.NetworkScanProgress
 import com.camprobe.diagnostic.domain.model.OnvifCredentials
 import com.camprobe.diagnostic.report.DiagnosticReport
@@ -51,17 +42,10 @@ data class ScanUiState(
     val analysisProgress: AnalysisProgress? = null,
     val gattAddress: String? = null,
     val gattStatus: String? = null,
-    val capturingCloud: Boolean = false,
-    val advancedNetworkScanning: Boolean = false,
-    val videoDeviceId: Long? = null,
-    val videoProgress: AnalysisProgress? = null,
-    val connectivityRunning: Boolean = false,
-    val comparing: Boolean = false,
-    val wifiScanning: Boolean = false
+    val capturingCloud: Boolean = false
 ) {
     val isBusy: Boolean
-        get() = bleScanning || networkScanning || analyzingDeviceId != null || gattAddress != null || capturingCloud ||
-            advancedNetworkScanning || videoDeviceId != null || connectivityRunning || comparing || wifiScanning
+        get() = bleScanning || networkScanning || analyzingDeviceId != null || gattAddress != null || capturingCloud
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -82,9 +66,6 @@ class CamProbeViewModel(application: Application) : AndroidViewModel(application
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
-
-    private val _provisioningMode = MutableStateFlow(false)
-    val provisioningMode: StateFlow<Boolean> = _provisioningMode.asStateFlow()
 
     val authorizedUse: StateFlow<Boolean> = settings.authorizedUse
     val tcpPortsCsv: StateFlow<String> = settings.tcpPortsCsv
@@ -130,44 +111,6 @@ class CamProbeViewModel(application: Application) : AndroidViewModel(application
     val observations: StateFlow<List<ObservationEntity>> = _activeSessionId
         .filterNotNull()
         .flatMapLatest { repo.observeObservations(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val qrAnalyses: StateFlow<List<QrAnalysisEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeQr(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val wifiSnapshots: StateFlow<List<WifiSnapshotEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeWifi(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val networkServices: StateFlow<List<NetworkServiceEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeNetworkServices(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val gattEvents: StateFlow<List<GattEventEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeGattEvents(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val connectivityScenarios: StateFlow<List<ConnectivityScenarioEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeConnectivity(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val videoAnalyses: StateFlow<List<VideoAnalysisEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeVideo(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val comparisons: StateFlow<List<ComparisonEntity>> = _activeSessionId
-        .filterNotNull()
-        .flatMapLatest { repo.observeComparisons(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    val allDevices: StateFlow<List<DeviceEntity>> = repo.observeAllDevices()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     init {
@@ -455,10 +398,10 @@ class CamProbeViewModel(application: Application) : AndroidViewModel(application
                 _scan.update { it.copy(gattStatus = message) }
             }
 
-            override fun onComplete(records: List<GattCharacteristicData>, events: List<GattEventData>, warning: String?) {
+            override fun onComplete(records: List<GattCharacteristicData>, warning: String?) {
                 viewModelScope.launch {
                     try {
-                        repo.saveGattRecords(sessionId, deviceId, address, records, events, warning)
+                        repo.saveGattRecords(sessionId, deviceId, address, records, warning)
                         selectDevice(deviceId)
                         val base = "GATT guardado (${records.size} característica(s))"
                         postMessage(if (warning.isNullOrBlank()) "$base." else "$base, con aviso: $warning")
@@ -478,12 +421,7 @@ class CamProbeViewModel(application: Application) : AndroidViewModel(application
             }
         }
         try {
-            bleScanner.connectAndEnumerate(
-                address = address,
-                listener = listener,
-                subscribeNotifications = true,
-                observeNotificationsMs = if (_provisioningMode.value) 12_000L else 3_500L
-            )
+            bleScanner.connectAndEnumerate(address, listener)
         } catch (e: Exception) {
             clearGattReservation()
             postMessage("No se pudo iniciar la conexión GATT: ${e.message ?: "error"}")
@@ -513,212 +451,6 @@ class CamProbeViewModel(application: Application) : AndroidViewModel(application
                 postMessage("No se pudo capturar la instantánea: ${e.message ?: "error"}")
             } finally {
                 _scan.update { it.copy(capturingCloud = false) }
-            }
-        }
-    }
-
-    fun setProvisioningMode(enabled: Boolean) {
-        _provisioningMode.value = enabled
-        postMessage(if (enabled) "Modo aprovisionamiento activo: las notificaciones GATT se observarán 12 s y quedarán en la línea temporal." else "Modo aprovisionamiento desactivado.")
-    }
-
-    fun saveQr(raw: String, label: String? = null, deviceId: Long? = _selectedDeviceId.value) {
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        viewModelScope.launch {
-            val sessionId = requireSession()
-            val result = repo.saveQrAnalysis(sessionId, deviceId, raw, label)
-            result.onSuccess { qrId ->
-                // Recuperar el dispositivo asociado al QR para seleccionarlo.
-                val qr = repo.observeQr(sessionId)
-                postMessage("QR analizado y guardado (registro #$qrId). Contenido sensible redactado.")
-                val devices = repo.devicesOnce(sessionId)
-                if (_selectedDeviceId.value == null && deviceId == null) {
-                    devices.maxByOrNull { it.lastSeen }?.let { selectDevice(it.id) }
-                }
-            }.onFailure { e ->
-                postMessage("No se pudo analizar el QR: ${e.message ?: "error"}")
-            }
-        }
-    }
-
-    fun captureWifiSnapshot(note: String = "") {
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        _scan.update { it.copy(wifiScanning = true) }
-        viewModelScope.launch {
-            try {
-                val sessionId = requireSession()
-                val result = repo.captureWifiSnapshot(sessionId, _selectedDeviceId.value, note)
-                result.onSuccess { postMessage("Estado Wi-Fi guardado.") }.onFailure { e -> postMessage("No se pudo registrar el Wi-Fi: ${e.message ?: "error"}") }
-            } catch (e: Exception) {
-                postMessage("No se pudo registrar el Wi-Fi: ${e.message ?: "error"}")
-            } finally {
-                _scan.update { it.copy(wifiScanning = false) }
-            }
-        }
-    }
-
-    fun runAdvancedNetworkScan(deviceId: Long? = _selectedDeviceId.value) {
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        _scan.update { it.copy(advancedNetworkScanning = true) }
-        viewModelScope.launch {
-            try {
-                val sessionId = requireSession()
-                val result = repo.runAdvancedNetworkScan(sessionId, deviceId)
-                result.onSuccess { count -> postMessage("Descubrimiento avanzado completado: $count servicio(s) SSDP/UPnP, mDNS, ONVIF, MQTT o WebSocket.") }
-                    .onFailure { e -> postMessage("No se pudo completar el descubrimiento avanzado: ${e.message ?: "error"}") }
-            } catch (e: Exception) {
-                postMessage("No se pudo completar el descubrimiento avanzado: ${e.message ?: "error"}")
-            } finally {
-                _scan.update { it.copy(advancedNetworkScanning = false) }
-            }
-        }
-    }
-
-    fun analyzeVideo(deviceId: Long = _selectedDeviceId.value ?: -1L, credentials: OnvifCredentials? = null) {
-        if (deviceId <= 0L) {
-            postMessage("Selecciona un dispositivo con IP local.")
-            return
-        }
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        _scan.update { it.copy(videoDeviceId = deviceId, videoProgress = AnalysisProgress("Iniciando análisis de vídeo…", 0f)) }
-        viewModelScope.launch {
-            try {
-                val sessionId = requireSession()
-                val result = repo.analyzeVideo(sessionId, deviceId, credentials) { progress ->
-                    _scan.update { if (it.videoDeviceId == deviceId) it.copy(videoProgress = progress) else it }
-                }
-                result.onSuccess {
-                    selectDevice(deviceId)
-                    postMessage("Análisis de vídeo completado. Revisa veredicto, RTSP, ONVIF Media, HLS y HTTP vídeo.")
-                }.onFailure { e -> postMessage("No se pudo analizar el vídeo: ${e.message ?: "error"}") }
-            } catch (e: Exception) {
-                postMessage("No se pudo analizar el vídeo: ${e.message ?: "error"}")
-            } finally {
-                _scan.update { if (it.videoDeviceId == deviceId) it.copy(videoDeviceId = null, videoProgress = null) else it }
-            }
-        }
-    }
-
-    fun runConnectivityScenario(deviceId: Long = _selectedDeviceId.value ?: -1L, scenario: ConnectivityScenario, note: String = "") {
-        if (deviceId <= 0L) {
-            postMessage("Selecciona un dispositivo con IP local.")
-            return
-        }
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        _scan.update { it.copy(connectivityRunning = true) }
-        viewModelScope.launch {
-            try {
-                val sessionId = requireSession()
-                val result = repo.runConnectivityScenario(sessionId, deviceId, scenario, note)
-                result.onSuccess { postMessage("Escenario ${scenario.code} registrado.") }.onFailure { e -> postMessage("No se pudo registrar el escenario: ${e.message ?: "error"}") }
-            } catch (e: Exception) {
-                postMessage("No se pudo registrar el escenario: ${e.message ?: "error"}")
-            } finally {
-                _scan.update { it.copy(connectivityRunning = false) }
-            }
-        }
-    }
-
-    fun compareDevices(deviceAId: Long, deviceBId: Long) {
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        if (deviceAId == deviceBId) {
-            postMessage("Elige dos dispositivos distintos para comparar.")
-            return
-        }
-        _scan.update { it.copy(comparing = true) }
-        viewModelScope.launch {
-            try {
-                val sessionId = requireSession()
-                val result = repo.compareDevices(sessionId, deviceAId, deviceBId)
-                result.onSuccess { comparison -> postMessage("Comparación: ${comparison.verdict} (${comparison.score}/100).") }
-                    .onFailure { e -> postMessage("No se pudo comparar: ${e.message ?: "error"}") }
-            } catch (e: Exception) {
-                postMessage("No se pudo comparar: ${e.message ?: "error"}")
-            } finally {
-                _scan.update { it.copy(comparing = false) }
-            }
-        }
-    }
-
-    fun runFullDiagnostic(deviceId: Long = _selectedDeviceId.value ?: -1L, credentials: OnvifCredentials? = null) {
-        if (deviceId <= 0L) {
-            postMessage("Selecciona un dispositivo con IP local.")
-            return
-        }
-        if (!settings.authorizedUse.value) {
-            postMessage("Confirma primero la autorización de uso en Ajustes.")
-            return
-        }
-        if (_scan.value.isBusy) {
-            postMessage("Ya hay una operación en curso.")
-            return
-        }
-        _scan.update { it.copy(analyzingDeviceId = deviceId, analysisProgress = AnalysisProgress("Diagnóstico completo: red y puertos…", 0f)) }
-        viewModelScope.launch {
-            try {
-                val sessionId = requireSession()
-                val device = repo.deviceOnce(deviceId) ?: error("El dispositivo no existe.")
-                if (device.localIp.isNullOrBlank()) error("El dispositivo no tiene IP local.")
-                val first = repo.analyzeDevice(sessionId, deviceId, credentials) { p ->
-                    _scan.update { it.copy(analysisProgress = AnalysisProgress("1/4 ${p.step}", p.fraction?.times(0.4f))) }
-                }
-                first.getOrThrow()
-                val second = repo.analyzeVideo(sessionId, deviceId, credentials) { p ->
-                    _scan.update { it.copy(analysisProgress = AnalysisProgress("2/4 ${p.step}", 0.4f + (p.fraction ?: 0f) * 0.35f)) }
-                }
-                second.getOrThrow()
-                _scan.update { it.copy(analysisProgress = AnalysisProgress("3/4 Descubrimiento avanzado SSDP/mDNS/MQTT/WebSocket…", 0.78f)) }
-                repo.runAdvancedNetworkScan(sessionId, deviceId)
-                _scan.update { it.copy(analysisProgress = AnalysisProgress("4/4 Registrando estado Wi-Fi…", 0.92f)) }
-                repo.captureWifiSnapshot(sessionId, deviceId, "Diagnóstico completo")
-                selectDevice(deviceId)
-                postMessage("Diagnóstico completo terminado: red, puertos, protocolos, vídeo, servicios avanzados y Wi-Fi. QR, GATT y escenarios A-D quedan como pasos manuales.")
-            } catch (e: Exception) {
-                postMessage("Diagnóstico completo detenido: ${e.message ?: "error"}")
-            } finally {
-                _scan.update { it.copy(analyzingDeviceId = null, analysisProgress = null) }
             }
         }
     }

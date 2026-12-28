@@ -14,16 +14,12 @@ data class ExportPayload(
     val filename: String,
     val mime: String,
     val displayName: String,
-    val bytes: ByteArray
-) {
-    val content: String get() = bytes.toString(Charsets.UTF_8)
-}
+    val content: String
+)
 
 object ReportExporter {
     const val MIME_JSON = "application/json"
     const val MIME_HTML = "text/html"
-    const val MIME_TXT = "text/plain"
-    const val MIME_PDF = "application/pdf"
 
     private val json = Json {
         prettyPrint = true
@@ -34,31 +30,14 @@ object ReportExporter {
 
     fun html(report: DiagnosticReport): String = ReportHtml.render(report)
 
-    fun txt(report: DiagnosticReport): String = ReportText.render(report)
-
-    fun jsonPayload(report: DiagnosticReport): ExportPayload =
-        payload(report, "json", MIME_JSON, "Informe JSON", json(report).toByteArray(Charsets.UTF_8))
-
-    fun htmlPayload(report: DiagnosticReport): ExportPayload =
-        payload(report, "html", MIME_HTML, "Informe HTML", html(report).toByteArray(Charsets.UTF_8))
-
-    fun txtPayload(report: DiagnosticReport): ExportPayload =
-        payload(report, "txt", MIME_TXT, "Informe TXT", txt(report).toByteArray(Charsets.UTF_8))
-
-    fun pdfPayload(report: DiagnosticReport): ExportPayload =
-        payload(report, "pdf", MIME_PDF, "Informe PDF", ReportPdf.render(report))
-
-    private fun payload(report: DiagnosticReport, ext: String, mime: String, displayName: String, bytes: ByteArray): ExportPayload {
+    fun jsonPayload(report: DiagnosticReport): ExportPayload {
         val base = "CamProbe_${safe(report.device?.name ?: report.session.name)}_${fileStamp(report.generated_at_epoch_ms)}"
-        return ExportPayload("$base.$ext", mime, displayName, bytes)
+        return ExportPayload("$base.json", MIME_JSON, "Informe JSON", json(report))
     }
 
-    suspend fun writeToUri(context: Context, uri: Uri, payload: ExportPayload) {
-        withContext(Dispatchers.IO) {
-            val stream = context.contentResolver.openOutputStream(uri, "wt")
-                ?: throw IllegalStateException("No se pudo abrir el destino seleccionado.")
-            stream.use { it.write(payload.bytes) }
-        }
+    fun htmlPayload(report: DiagnosticReport): ExportPayload {
+        val base = "CamProbe_${safe(report.device?.name ?: report.session.name)}_${fileStamp(report.generated_at_epoch_ms)}"
+        return ExportPayload("$base.html", MIME_HTML, "Informe HTML", html(report))
     }
 
     suspend fun writeToUri(context: Context, uri: Uri, content: String) {
@@ -73,7 +52,7 @@ object ReportExporter {
         return try {
             val dir = File(context.cacheDir, "reports").apply { mkdirs() }
             val file = File(dir, payload.filename)
-            file.writeBytes(payload.bytes)
+            file.writeText(payload.content, Charsets.UTF_8)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = payload.mime

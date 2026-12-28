@@ -17,12 +17,6 @@ data class DiagnosticReport(
     val cloud_dependency: ReportCloud = ReportCloud(),
     val observations: List<ReportObservation> = emptyList(),
     val gatt_services: List<ReportGattCharacteristic> = emptyList(),
-    val qr_analyses: List<ReportQr> = emptyList(),
-    val wifi_snapshots: List<ReportWifi> = emptyList(),
-    val network_services: List<ReportNetworkService> = emptyList(),
-    val video_analysis: ReportVideo? = null,
-    val connectivity_tests: List<ReportConnectivity> = emptyList(),
-    val comparisons: List<ReportComparison> = emptyList(),
     val assessment: ReportAssessment,
     val limitations: List<String>,
     val confidence: String
@@ -122,9 +116,7 @@ data class ReportFinding(
     val detail: String? = null,
     val evidence: String? = null,
     val auth_required: Boolean? = null,
-    val timestamp: String,
-    val source: String = "CamProbe",
-    val method: String? = null
+    val timestamp: String
 )
 
 @Serializable
@@ -134,16 +126,6 @@ data class ReportProtocols(
     val http: String = "not_tested",
     val https: String = "not_tested",
     val proprietary: String = "not_tested",
-    val hls: String = "not_tested",
-    val onvif_media: String = "not_tested",
-    val http_video: String = "not_tested",
-    val rtp: String = "not_tested",
-    val webrtc: String = "not_tested",
-    val p2p: String = "not_tested",
-    val mqtt: String = "not_tested",
-    val websocket: String = "not_tested",
-    val ssdp: String = "not_tested",
-    val mdns: String = "not_tested",
     val details: List<ReportFinding> = emptyList()
 )
 
@@ -208,132 +190,4 @@ data class ReportAssessment(
     val firmware_modification_needed: String,
     val additional_analysis_required: List<String>,
     val summary: String
-)
-
-
-@Serializable
-data class ReportQr(
-    val timestamp: String,
-    val format: String,
-    val label: String? = null,
-    val raw_redacted: String,
-    val fields: List<ReportQrField> = emptyList(),
-    val identifiers: List<String> = emptyList(),
-    val model: String? = null,
-    val manufacturer: String? = null,
-    val confidence: String,
-    val sha256: String
-)
-
-@Serializable
-data class ReportQrField(val key: String, val value: String, val category: String, val sensitive: Boolean = false)
-
-@Serializable
-data class ReportWifi(
-    val captured_at: String,
-    val ssid: String? = null,
-    val bssid: String? = null,
-    val ip_address: String? = null,
-    val gateway: String? = null,
-    val subnet: String? = null,
-    val frequency_mhz: Int? = null,
-    val band: String? = null,
-    val rssi: Int? = null,
-    val link_speed_mbps: Int? = null,
-    val internet_available: Boolean = false,
-    val wifi_connected: Boolean = false,
-    val networks: List<ReportWifiNetwork> = emptyList(),
-    val possible_camera_aps: List<String> = emptyList(),
-    val note: String? = null
-)
-
-@Serializable
-data class ReportWifiNetwork(
-    val ssid: String,
-    val bssid: String? = null,
-    val rssi: Int,
-    val band: String,
-    val security: String,
-    val possible_camera_ap: Boolean = false,
-    val note: String? = null
-)
-
-@Serializable
-data class ReportNetworkService(
-    val timestamp: String,
-    val source: String,
-    val protocol: String,
-    val name: String? = null,
-    val host: String? = null,
-    val port: Int? = null,
-    val details: String? = null,
-    val confidence: String
-)
-
-@Serializable
-data class ReportVideo(
-    val timestamp: String,
-    val rtsp_status: String,
-    val rtsp_url: String? = null,
-    val sdp_video_codecs: String = "",
-    val sdp_audio_codecs: String = "",
-    val resolution: String? = null,
-    val onvif_media_status: String = "NOT_TESTED",
-    val onvif_stream_uri: String? = null,
-    val hls_status: String = "NOT_TESTED",
-    val hls_url: String? = null,
-    val hls_resolution: String? = null,
-    val hls_codecs: String? = null,
-    val http_video_status: String = "NOT_TESTED",
-    val webrtc_status: String = "NOT_TESTED",
-    val p2p_status: String = "NOT_TESTED",
-    val verdict: String,
-    val detail: String
-)
-
-@Serializable
-data class ReportConnectivity(
-    val scenario: String,
-    val label: String,
-    val captured_at: String,
-    val camera_detected: Boolean,
-    val camera_ip: String? = null,
-    val phone_wifi: Boolean,
-    val internet_available: Boolean,
-    val services_summary: String = "",
-    val rtsp_responded: Boolean = false,
-    val video_availability: String,
-    val internet_dependency: String,
-    val errors: String? = null,
-    val note: String? = null
-)
-
-@Serializable
-data class ReportComparison(
-    val timestamp: String,
-    val device_a_id: Long,
-    val device_b_id: Long,
-    val device_a_name: String? = null,
-    val device_b_name: String? = null,
-    val score: Int,
-    val verdict: String,
-    val verdict_label: String,
-    val summary: String,
-    val signals: List<ReportComparisonSignal> = emptyList()
-)
-
-@Serializable
-data class ReportComparisonSignal(val name: String, val matched: Boolean, val strong: Boolean, val weight: Int, val detail: String)
-
-@Serializable
-data class ReportWifiNetworkJson(
-    val ssid: String,
-    val bssid: String? = null,
-    val rssi: Int,
-    val frequencyMhz: Int? = null,
-    val band: String = "desconocida",
-    val capabilities: String = "",
-    val security: String = "desconocida",
-    val possibleCameraAp: Boolean = false,
-    val note: String? = null
 )

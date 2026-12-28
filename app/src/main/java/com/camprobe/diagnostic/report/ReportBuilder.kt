@@ -2,12 +2,6 @@ package com.camprobe.diagnostic.report
 
 import com.camprobe.diagnostic.data.local.BleObservationEntity
 import com.camprobe.diagnostic.data.local.CloudSnapshotEntity
-import com.camprobe.diagnostic.data.local.ComparisonEntity
-import com.camprobe.diagnostic.data.local.ConnectivityScenarioEntity
-import com.camprobe.diagnostic.data.local.NetworkServiceEntity
-import com.camprobe.diagnostic.data.local.QrAnalysisEntity
-import com.camprobe.diagnostic.data.local.VideoAnalysisEntity
-import com.camprobe.diagnostic.data.local.WifiSnapshotEntity
 import com.camprobe.diagnostic.data.local.DeviceEntity
 import com.camprobe.diagnostic.data.local.FindingEntity
 import com.camprobe.diagnostic.data.local.GattRecordEntity
@@ -17,15 +11,10 @@ import com.camprobe.diagnostic.data.local.SessionEntity
 import com.camprobe.diagnostic.domain.model.CloudDependencyStatus
 import com.camprobe.diagnostic.domain.model.CloudScenario
 import com.camprobe.diagnostic.domain.model.ConfidenceLevel
-import com.camprobe.diagnostic.domain.model.ConnectivityScenario
 import com.camprobe.diagnostic.domain.model.DeviceType
 import com.camprobe.diagnostic.domain.model.FindingStatus
 import com.camprobe.diagnostic.domain.model.PortState
 import com.camprobe.diagnostic.scanner.CloudPortCheck
-import com.camprobe.diagnostic.scanner.ComparisonSignal
-import com.camprobe.diagnostic.scanner.QrField
-import com.camprobe.diagnostic.scanner.WifiAnalyzer
-import com.camprobe.diagnostic.scanner.WifiNetworkInfo
 import com.camprobe.diagnostic.scanner.DnsObservation
 import com.camprobe.diagnostic.util.Formatters
 import kotlinx.serialization.decodeFromString
@@ -66,14 +55,7 @@ object ReportBuilder {
         snapshots: List<CloudSnapshotEntity>,
         observations: List<ObservationEntity>,
         generatedAtMs: Long = System.currentTimeMillis(),
-        appVersion: String = "1.0.0",
-        qr: List<QrAnalysisEntity> = emptyList(),
-        wifi: List<WifiSnapshotEntity> = emptyList(),
-        services: List<NetworkServiceEntity> = emptyList(),
-        videos: List<VideoAnalysisEntity> = emptyList(),
-        connectivity: List<ConnectivityScenarioEntity> = emptyList(),
-        comparisons: List<ComparisonEntity> = emptyList(),
-        allDevices: List<DeviceEntity> = emptyList()
+        appVersion: String = "1.0.0"
     ): DiagnosticReport {
         val reportDevice = device?.let { d ->
             val confidence = parseConfidence(d.confidence)
@@ -105,13 +87,6 @@ object ReportBuilder {
         val scopedSnapshots = if (device != null) snapshots.filter { it.deviceId == device.id } else snapshots
         val scopedObservations = observations.filter { if (device == null) true else it.deviceId == device.id }
             .sortedBy { it.timestamp }
-        val scopedQr = if (device != null) qr.filter { it.deviceId == device.id } else qr
-        val scopedWifi = if (device != null) wifi.filter { it.deviceId == device.id || it.deviceId == null } else wifi
-        val scopedServices = if (device != null) services.filter { it.deviceId == device.id || it.deviceId == null } else services
-        val scopedVideos = if (device != null) videos.filter { it.deviceId == device.id } else videos
-        val latestVideo = scopedVideos.maxByOrNull { it.timestamp }
-        val scopedConnectivity = if (device != null) connectivity.filter { it.deviceId == device.id } else connectivity
-        val scopedComparisons = if (device != null) comparisons.filter { it.deviceAId == device.id || it.deviceBId == device.id } else comparisons
 
         val gattReports = scopedGatt.map {
             ReportGattCharacteristic(
@@ -169,13 +144,10 @@ object ReportBuilder {
                 detail = it.detail,
                 evidence = it.evidence,
                 auth_required = it.authRequired,
-                timestamp = Formatters.timestamp(it.timestamp),
-                source = "CamProbe/${it.protocol}",
-                method = methodFor(it.protocol)
+                timestamp = Formatters.timestamp(it.timestamp)
             )
         }
-        val protocolNames = listOf("RTSP", "ONVIF", "ONVIF_MEDIA", "HTTP", "HTTPS", "HLS", "HTTP_VIDEO", "RTP", "WEBRTC", "P2P", "MQTT", "WEBSOCKET", "PROPRIETARY")
-        val protocolStatuses = protocolNames.associateWith { proto ->
+        val protocolStatuses = listOf("RTSP", "ONVIF", "HTTP", "HTTPS", "PROPRIETARY").associateWith { proto ->
             aggregateStatus(scopedFindings.filter { it.protocol == proto })
         }
         val protocols = ReportProtocols(
@@ -184,16 +156,6 @@ object ReportBuilder {
             http = protocolStatuses["HTTP"] ?: "not_tested",
             https = protocolStatuses["HTTPS"] ?: "not_tested",
             proprietary = protocolStatuses["PROPRIETARY"] ?: "not_tested",
-            hls = protocolStatuses["HLS"] ?: "not_tested",
-            onvif_media = protocolStatuses["ONVIF_MEDIA"] ?: "not_tested",
-            http_video = protocolStatuses["HTTP_VIDEO"] ?: "not_tested",
-            rtp = protocolStatuses["RTP"] ?: "not_tested",
-            webrtc = protocolStatuses["WEBRTC"] ?: "not_tested",
-            p2p = protocolStatuses["P2P"] ?: "not_tested",
-            mqtt = protocolStatuses["MQTT"] ?: "not_tested",
-            websocket = protocolStatuses["WEBSOCKET"] ?: "not_tested",
-            ssdp = if (scopedServices.any { it.source == "SSDP" }) "confirmed" else "not_tested",
-            mdns = if (scopedServices.any { it.source == "MDNS" }) "confirmed" else "not_tested",
             details = findingReports
         )
 
@@ -236,7 +198,7 @@ object ReportBuilder {
                 confidence_label = confidence.label
             )
         }
-        val baseAssessment = buildAssessment(
+        val assessment = buildAssessment(
             rtsp = protocolStatuses["RTSP"] ?: "not_tested",
             onvif = protocolStatuses["ONVIF"] ?: "not_tested",
             http = protocolStatuses["HTTP"] ?: "not_tested",
@@ -246,14 +208,8 @@ object ReportBuilder {
             gattCount = scopedGatt.size,
             findings = scopedFindings
         )
-        val assessment = if (latestVideo?.verdict == "LOCAL_VIDEO_CONFIRMED") {
-            baseAssessment.copy(
-                local_video_direct_possible = "Sí: el análisis de vídeo confirmó una fuente local. " + latestVideo.detail.take(260),
-                independent_android_integration_feasible = "Sí para la fuente de vídeo local confirmada; la integración completa de configuración, control y nube sigue sujeta a pruebas adicionales."
-            )
-        } else baseAssessment
         val overallConfidence = when {
-            protocolStatuses["RTSP"] == "confirmed" || protocolStatuses["ONVIF"] == "confirmed" || latestVideo?.verdict == "LOCAL_VIDEO_CONFIRMED" -> "high"
+            protocolStatuses["RTSP"] == "confirmed" || protocolStatuses["ONVIF"] == "confirmed" -> "high"
             device?.confidence == ConfidenceLevel.CONFIRMED.name -> "high"
             device?.confidence == ConfidenceLevel.PROBABLE.name || scopedFindings.any { it.status == "CONFIRMED" || it.status == "PROBABLE" } -> "medium"
             else -> "low"
@@ -262,70 +218,6 @@ object ReportBuilder {
             if (session.wifiSsid == null) add("No se pudo leer el SSID de la Wi-Fi (permiso de ubicación no concedido, ubicación desactivada o restricción del fabricante). La IP y la subred sí se obtuvieron de la conexión activa.")
             if (device?.localIp != null && scopedPorts.isEmpty()) add("No se realizó un análisis de puertos completo de este dispositivo; los estados de protocolos no probados no equivalen a no soportados.")
             if (device?.macAddress == null) add("No se obtuvo la MAC del dispositivo: Android suele ocultar la tabla ARP a aplicaciones sin privilegios.")
-        }
-        val qrReports = scopedQr.sortedBy { it.timestamp }.map { q ->
-            val fields = runCatching { json.decodeFromString<List<QrField>>(q.fieldsJson) }.getOrDefault(emptyList())
-            val ids = runCatching { json.decodeFromString<List<String>>(q.identifiersJson) }.getOrDefault(emptyList())
-            ReportQr(
-                timestamp = Formatters.timestamp(q.timestamp), format = q.format, label = q.label,
-                raw_redacted = q.rawRedacted,
-                fields = fields.map { ReportQrField(it.key, it.value, it.category, it.sensitive) },
-                identifiers = ids, model = q.model, manufacturer = q.manufacturer,
-                confidence = q.confidence, sha256 = q.sha256
-            )
-        }
-        val wifiReports = scopedWifi.sortedByDescending { it.capturedAt }.map { w ->
-            val nets = runCatching { json.decodeFromString<List<WifiNetworkInfo>>(w.networksJson) }.getOrDefault(emptyList())
-            val aps = runCatching { json.decodeFromString<List<WifiNetworkInfo>>(w.possibleCameraApsJson) }.getOrDefault(emptyList()).map { it.ssid }
-            ReportWifi(
-                captured_at = Formatters.timestamp(w.capturedAt), ssid = w.ssid, bssid = w.bssid, ip_address = w.ipAddress,
-                gateway = w.gateway, subnet = w.subnet, frequency_mhz = w.frequencyMhz, band = WifiAnalyzer.bandForFrequency(w.frequencyMhz), rssi = w.rssi,
-                link_speed_mbps = w.linkSpeedMbps, internet_available = w.internetAvailable, wifi_connected = w.wifiConnected,
-                networks = nets.map { ReportWifiNetwork(it.ssid, it.bssid, it.rssi, it.band, it.security, it.possibleCameraAp, it.note) },
-                possible_camera_aps = aps, note = w.note.takeIf { it.isNotBlank() }
-            )
-        }
-        val serviceReports = scopedServices.sortedByDescending { it.timestamp }.map {
-            ReportNetworkService(
-                timestamp = Formatters.timestamp(it.timestamp), source = it.source, protocol = it.protocol, name = it.name,
-                host = it.host, port = it.port, details = it.details, confidence = it.confidence
-            )
-        }
-        val videoReport = latestVideo?.let { v ->
-            ReportVideo(
-                timestamp = Formatters.timestamp(v.timestamp), rtsp_status = v.rtspStatus, rtsp_url = v.rtspUrl,
-                sdp_video_codecs = v.sdpVideoCodecs, sdp_audio_codecs = v.sdpAudioCodecs, resolution = v.resolution,
-                onvif_media_status = v.onvifMediaStatus, onvif_stream_uri = v.onvifStreamUri,
-                hls_status = v.hlsStatus, hls_url = v.hlsUrl, hls_resolution = v.hlsResolution, hls_codecs = v.hlsCodecs,
-                http_video_status = v.httpVideoStatus, webrtc_status = v.webrtcStatus, p2p_status = v.p2pStatus,
-                verdict = v.verdict, detail = v.detail
-            )
-        }
-        val connectivityReports = scopedConnectivity.sortedBy { it.capturedAt }.map { c ->
-            val scenario = runCatching { ConnectivityScenario.valueOf(c.scenario) }.getOrNull()
-            ReportConnectivity(
-                scenario = c.scenario, label = scenario?.label ?: c.scenario, captured_at = Formatters.timestamp(c.capturedAt),
-                camera_detected = c.cameraDetected, camera_ip = c.cameraIp, phone_wifi = c.phoneWifi,
-                internet_available = c.internetAvailable, services_summary = c.servicesSummary, rtsp_responded = c.rtspResponded,
-                video_availability = c.videoAvailability, internet_dependency = c.internetDependency,
-                errors = c.errors.takeIf { it.isNotBlank() }, note = c.note.takeIf { it.isNotBlank() }
-            )
-        }
-        val deviceNames = allDevices.associate { it.id to it.friendlyName } + (device?.let { mapOf(it.id to it.friendlyName) } ?: emptyMap())
-        val comparisonReports = scopedComparisons.sortedByDescending { it.timestamp }.map { c ->
-            val signals = runCatching { json.decodeFromString<List<ComparisonSignal>>(c.signalsJson) }.getOrDefault(emptyList())
-            val label = when (c.verdict) {
-                "SAME_PROFILE" -> "Mismo perfil"
-                "SAME_FAMILY_PROBABLE" -> "Misma familia: probable"
-                "DIFFERENT_PROFILE" -> "Perfil diferente o sin coincidencias"
-                else -> "Evidencia insuficiente"
-            }
-            ReportComparison(
-                timestamp = Formatters.timestamp(c.timestamp), device_a_id = c.deviceAId, device_b_id = c.deviceBId,
-                device_a_name = deviceNames[c.deviceAId], device_b_name = deviceNames[c.deviceBId],
-                score = c.score, verdict = c.verdict, verdict_label = label, summary = c.details,
-                signals = signals.map { ReportComparisonSignal(it.name, it.matched, it.strong, it.weight, it.detail) }
-            )
         }
         return DiagnosticReport(
             application_version = appVersion,
@@ -348,12 +240,6 @@ object ReportBuilder {
             cloud_dependency = cloud,
             observations = observationReports,
             gatt_services = gattReports,
-            qr_analyses = qrReports,
-            wifi_snapshots = wifiReports,
-            network_services = serviceReports,
-            video_analysis = videoReport,
-            connectivity_tests = connectivityReports,
-            comparisons = comparisonReports,
             assessment = assessment,
             limitations = limitations,
             confidence = overallConfidence
@@ -462,19 +348,6 @@ object ReportBuilder {
             additional_analysis_required = additional,
             summary = summary
         )
-    }
-
-    private fun methodFor(protocol: String): String = when (protocol) {
-        "RTSP" -> "OPTIONS/DESCRIBE RTSP"
-        "ONVIF" -> "WS-Discovery + SOAP GetSystemDateAndTime/GetDeviceInformation/GetCapabilities"
-        "ONVIF_MEDIA" -> "SOAP GetCapabilities/GetProfiles/GetStreamUri"
-        "HTTP", "HTTPS" -> "GET HTTP/HTTPS y cabeceras"
-        "HLS" -> "GET lista #EXTM3U"
-        "HTTP_VIDEO" -> "Inspección de Content-Type/HTML"
-        "MQTT" -> "CONNECT/CONNACK MQTT sin credenciales"
-        "WEBSOCKET" -> "Handshake HTTP Upgrade WebSocket"
-        "PROPRIETARY", "P2P" -> "Puertos convencionales abiertos; sin captura"
-        else -> "Sonda de red"
     }
 
     private fun parseConfidence(value: String): ConfidenceLevel =

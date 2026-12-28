@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Devices
@@ -40,12 +39,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.camprobe.diagnostic.ui.CamProbeViewModel
 import com.camprobe.diagnostic.ui.screens.BleScreen
-import com.camprobe.diagnostic.ui.screens.CompareScreen
-import com.camprobe.diagnostic.ui.screens.ConnectivityScreen
-import com.camprobe.diagnostic.ui.screens.QrScreen
-import com.camprobe.diagnostic.ui.screens.ToolsScreen
-import com.camprobe.diagnostic.ui.screens.VideoScreen
-import com.camprobe.diagnostic.ui.screens.WifiScreen
 import com.camprobe.diagnostic.ui.screens.CloudScreen
 import com.camprobe.diagnostic.ui.screens.DashboardScreen
 import com.camprobe.diagnostic.ui.screens.DeviceDetailScreen
@@ -57,7 +50,7 @@ private data class NavItem(val route: String, val label: String, val icon: Image
 
 private val bottomItems = listOf(
     NavItem("home", "Inicio", Icons.Default.Home),
-    NavItem("tools", "Más", Icons.Default.Build),
+    NavItem("devices", "Dispositivos", Icons.Default.Devices),
     NavItem("cloud", "Nube", Icons.Default.Cloud),
     NavItem("reports", "Informes", Icons.Default.Description),
     NavItem("settings", "Ajustes", Icons.Default.Settings)
@@ -84,14 +77,8 @@ fun CamProbeRoot(vm: CamProbeViewModel = viewModel()) {
     val isTopLevel = bottomItems.any { it.route == baseRoute }
     val title = when (baseRoute) {
         "home" -> "CamProbe"
-        "tools" -> "Herramientas"
-        "devices" -> "Red local y dispositivos"
-        "qr" -> "Escáner QR"
-        "wifi" -> "Wi-Fi Analyzer"
-        "video" -> "Video Protocol Analyzer"
-        "connectivity" -> "Conectividad local"
-        "compare" -> "Comparar dispositivos"
-        "ble" -> "BLE GATT Explorer"
+        "devices" -> "Dispositivos"
+        "ble" -> "Bluetooth LE"
         "cloud" -> "Dependencia de nube"
         "reports" -> "Informes"
         "settings" -> "Ajustes"
@@ -139,13 +126,7 @@ fun CamProbeRoot(vm: CamProbeViewModel = viewModel()) {
             modifier = Modifier.padding(innerPadding).fillMaxSize()
         ) {
             composable("home") { DashboardScreen(vm, navController) }
-            composable("tools") { ToolsScreen(navController) }
             composable("devices") { DevicesScreen(vm, navController) }
-            composable("qr") { QrScreen(vm) }
-            composable("wifi") { WifiScreen(vm) }
-            composable("video") { VideoScreen(vm) }
-            composable("connectivity") { ConnectivityScreen(vm) }
-            composable("compare") { CompareScreen(vm) }
             composable("ble") { BleScreen(vm, navController) }
             composable("cloud") { CloudScreen(vm) }
             composable(

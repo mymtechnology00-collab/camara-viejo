@@ -202,76 +202,6 @@ object ReportHtml {
         }
         append("</section>")
 
-        // QR
-        if (report.qr_analyses.isNotEmpty()) {
-            append("<section><h2>Analisis QR (contenido redactado)</h2>")
-            report.qr_analyses.forEach { q ->
-                append("<h3>${h(q.format)} · ${h(q.timestamp)} · confianza ${h(q.confidence)}</h3>")
-                append("<p class=\"mono\">${h(q.raw_redacted)}</p>")
-                if (q.identifiers.isNotEmpty()) append("<p><strong>Identificadores:</strong> ${h(q.identifiers.joinToString(", "))}</p>")
-                append("<p><strong>Modelo:</strong> ${h(q.model ?: "—")} · <strong>Fabricante:</strong> ${h(q.manufacturer ?: "—")} · <strong>Hash:</strong> <span class=\"mono\">${h(q.sha256.take(24))}…</span></p>")
-                if (q.fields.isNotEmpty()) {
-                    append("<table><thead><tr><th>Campo</th><th>Valor</th><th>Categoría</th></tr></thead><tbody>")
-                    q.fields.forEach { f -> append("<tr><td>${h(f.key)}</td><td>${h(f.value)}</td><td>${h(f.category)}${if (f.sensitive) " (sensible)" else ""}</td></tr>") }
-                    append("</tbody></table>")
-                }
-            }
-            append("</section>")
-        }
-        // Wi-Fi
-        if (report.wifi_snapshots.isNotEmpty()) {
-            append("<section><h2>Wi-Fi y aprovisionamiento</h2>")
-            report.wifi_snapshots.forEach { w ->
-                append("<h3>${h(w.captured_at)} · ${h(w.ssid ?: "SSID no disponible")}</h3>")
-                append("<div class=\"grid\">")
-                kv("BSSID", w.bssid); kv("IP", w.ip_address); kv("Gateway", w.gateway); kv("Subred", w.subnet)
-                kv("Banda / frecuencia", "${w.frequency_mhz?.let { "$it MHz" } ?: "—"}")
-                kv("RSSI", w.rssi?.let { "$it dBm" }); kv("Internet validado", if (w.internet_available) "sí" else "no")
-                append("</div>")
-                if (w.possible_camera_aps.isNotEmpty()) append("<p><strong>Posibles AP de cámara (por nombre, no confirmado):</strong> ${h(w.possible_camera_aps.joinToString(", "))}</p>")
-                if (w.networks.isNotEmpty()) {
-                    append("<table><thead><tr><th>SSID</th><th>Banda</th><th>Seguridad</th><th>RSSI</th><th>Posible cámara</th></tr></thead><tbody>")
-                    w.networks.forEach { n -> append("<tr><td>${h(n.ssid)}</td><td>${h(n.band)}</td><td>${h(n.security)}</td><td>${n.rssi} dBm</td><td>${if (n.possible_camera_ap) "sí (indicio)" else "no"}</td></tr>") }
-                    append("</tbody></table>")
-                }
-            }
-            append("</section>")
-        }
-        // Video
-        report.video_analysis?.let { v ->
-            append("<section><h2>Analisis de video</h2>")
-            append("<p><strong>Veredicto:</strong> ${badge(if (v.verdict == "LOCAL_VIDEO_CONFIRMED") "b-ok" else "b-warn", v.verdict)} · ${h(v.timestamp)}</p>")
-            append("<div class=\"grid\">")
-            kvBadgeValue("RTSP", v.rtsp_status); kv("URL RTSP", v.rtsp_url); kv("Códecs vídeo (SDP)", v.sdp_video_codecs); kv("Códecs audio (SDP)", v.sdp_audio_codecs)
-            kv("Resolución SDP", v.resolution); kvBadgeValue("ONVIF Media", v.onvif_media_status); kv("URI ONVIF", v.onvif_stream_uri)
-            kvBadgeValue("HLS", v.hls_status); kv("URL HLS", v.hls_url); kv("HLS resolución/códecs", listOfNotNull(v.hls_resolution, v.hls_codecs).joinToString(" · ").ifBlank { null })
-            kvBadgeValue("HTTP vídeo", v.http_video_status); kvBadgeValue("WebRTC", v.webrtc_status); kvBadgeValue("P2P", v.p2p_status)
-            append("</div><p>${h(v.detail)}</p></section>")
-        }
-        // Servicios
-        if (report.network_services.isNotEmpty()) {
-            append("<section><h2>Servicios de red descubiertos</h2><table><thead><tr><th>Hora</th><th>Fuente</th><th>Protocolo</th><th>Nombre</th><th>Host:puerto</th><th>Detalle</th></tr></thead><tbody>")
-            report.network_services.forEach { s -> append("<tr><td>${h(s.timestamp)}</td><td>${h(s.source)}</td><td>${h(s.protocol)}</td><td>${h(s.name ?: "—")}</td><td class=\"mono\">${h(s.host ?: "—")}:${s.port ?: "—"}</td><td>${h(s.details ?: "—")}</td></tr>") }
-            append("</tbody></table></section>")
-        }
-        // Conectividad
-        if (report.connectivity_tests.isNotEmpty()) {
-            append("<section><h2>Pruebas de conectividad local (A-D)</h2><table><thead><tr><th>Escenario</th><th>Hora</th><th>Cámara</th><th>Wi-Fi tel.</th><th>Internet</th><th>RTSP</th><th>Vídeo</th><th>Dependencia</th><th>Errores/notas</th></tr></thead><tbody>")
-            report.connectivity_tests.forEach { c -> append("<tr><td>${h(c.label)}</td><td>${h(c.captured_at)}</td><td>${if (c.camera_detected) "sí" else "no"} (${h(c.camera_ip ?: "—")})</td><td>${if (c.phone_wifi) "sí" else "no"}</td><td>${if (c.internet_available) "sí" else "no"}</td><td>${if (c.rtsp_responded) "sí" else "no"}</td><td>${h(c.video_availability)}</td><td>${h(c.internet_dependency)}</td><td>${h(listOfNotNull(c.errors, c.note).joinToString(" · ").ifBlank { "—" })}</td></tr>") }
-            append("</tbody></table></section>")
-        }
-        // Comparaciones
-        if (report.comparisons.isNotEmpty()) {
-            append("<section><h2>Comparación de dispositivos</h2>")
-            report.comparisons.forEach { c ->
-                append("<h3>${h(c.device_a_name ?: c.device_a_id.toString())} vs ${h(c.device_b_name ?: c.device_b_id.toString())} · ${h(c.verdict_label)} (${c.score}/100)</h3>")
-                append("<p>${h(c.summary)}</p><table><thead><tr><th>Señal</th><th>¿Coincide?</th><th>Peso</th><th>Detalle</th></tr></thead><tbody>")
-                c.signals.forEach { s -> append("<tr><td>${h(s.name)}</td><td>${if (s.matched) "sí" else "no"}</td><td>${s.weight}</td><td>${h(s.detail)}</td></tr>") }
-                append("</tbody></table>")
-            }
-            append("</section>")
-        }
-
         // Limitaciones
         append("<section><h2>Limitaciones y alcance</h2><ul>")
         report.limitations.forEach { append("<li>${h(it)}</li>") }
@@ -291,28 +221,6 @@ object ReportHtml {
 
     private fun StringBuilder.kvBadge(key: String, status: String) {
         append("<div class=\"kv\"><div class=\"k\">${h(key)}</div><div class=\"v\">${badge(statusClass(status), protocolStatusLabel(status))}</div></div>")
-    }
-
-    private fun StringBuilder.kvBadgeValue(key: String, status: String) {
-        append("<div class=\"kv\"><div class=\"k\">${h(key)}</div><div class=\"v\">${badge(videoStatusClass(status), videoStatusLabel(status))}</div></div>")
-    }
-
-    private fun videoStatusClass(status: String): String = when (status.uppercase()) {
-        "CONFIRMED" -> "b-ok"
-        "PROBABLE", "INCONCLUSIVE", "AUTH_REQUIRED", "INDETERMINATE" -> "b-warn"
-        "NOT_DETECTED", "NOT_TESTED" -> "b-neutral"
-        else -> "b-neutral"
-    }
-
-    private fun videoStatusLabel(status: String): String = when (status.uppercase()) {
-        "CONFIRMED" -> "Confirmado"
-        "PROBABLE" -> "Probable"
-        "INCONCLUSIVE" -> "Inconcluso"
-        "INDETERMINATE" -> "Indeterminado"
-        "AUTH_REQUIRED" -> "Requiere autenticación"
-        "NOT_DETECTED" -> "No detectado"
-        "NOT_TESTED" -> "No probado"
-        else -> status
     }
 
     private fun h(value: Any?): String = (value?.toString() ?: "").replace("&", "&amp;").replace("<", "&lt;")

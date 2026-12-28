@@ -19,10 +19,7 @@ data class HttpProbeResult(
     val authScheme: String?,
     val location: String?,
     val tlsFailure: Boolean = false,
-    val error: String? = null,
-    val hlsUrls: List<String> = emptyList(),
-    val videoHint: Boolean = false,
-    val webrtcHint: Boolean = false
+    val error: String? = null
 )
 
 object HttpProbe {
@@ -109,26 +106,16 @@ object HttpProbe {
         }
         val challenge = headers["www-authenticate"] ?: headers["proxy-authenticate"]
         val scheme = challenge?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.take(24)
-        val contentType = headers["content-type"]?.take(120)
-        val hls = Regex("(?i)(?:https?://[^\"'\\s<>]+?\\.m3u8(?:\\?[^\"'\\s<>]*)?|/[A-Za-z0-9_./-]+\\.m3u8(?:\\?[^\"'\\s<>]*)?)").findAll(body)
-            .map { it.value }.distinct().take(3).toList()
-        val videoHint = contentType?.startsWith("video/", true) == true ||
-            contentType?.startsWith("multipart/x-mixed-replace", true) == true ||
-            body.contains("<video", ignoreCase = true)
-        val webrtcHint = body.contains("RTCPeerConnection", ignoreCase = true) || body.contains("webrtc", ignoreCase = true)
         return HttpProbeResult(
             responded = true,
             statusCode = statusCode,
             statusLine = statusLine.take(160),
             server = headers["server"]?.take(140),
             title = extractTitle(body),
-            contentType = contentType,
+            contentType = headers["content-type"]?.take(120),
             authRequired = statusCode == 401 || statusCode == 407 || challenge != null,
             authScheme = scheme,
-            location = headers["location"]?.take(160),
-            hlsUrls = hls,
-            videoHint = videoHint,
-            webrtcHint = webrtcHint
+            location = headers["location"]?.take(160)
         )
     }
 

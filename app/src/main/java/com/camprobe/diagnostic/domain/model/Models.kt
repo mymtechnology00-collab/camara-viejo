@@ -54,13 +54,6 @@ enum class CloudScenario(val label: String, val shortLabel: String) {
     NO_INTERNET_LOCAL_ONLY("5. Sin internet, solo conectada al router local", "Solo red local")
 }
 
-enum class ConnectivityScenario(val code: String, val label: String) {
-    A("A", "A. Cámara en Wi-Fi, teléfono en la misma red, internet activo"),
-    B("B", "B. Cámara en Wi-Fi, teléfono en la misma red, internet desactivado"),
-    C("C", "C. Cámara en Wi-Fi, teléfono en datos móviles"),
-    D("D", "D. Cámara y teléfono en la misma red, Yi IoT cerrada")
-}
-
 enum class CloudDependencyStatus(val label: String, val explanation: String) {
     UNKNOWN(
         "Desconocido",
@@ -95,16 +88,7 @@ data class GattCharacteristicData(
     val writable: Boolean,
     val notifiable: Boolean,
     val cccdPresent: Boolean,
-    val value: String?,
-    val descriptors: List<String> = emptyList()
-)
-
-data class GattEventData(
-    val timestamp: Long = System.currentTimeMillis(),
-    val type: String,
-    val characteristicUuid: String? = null,
-    val value: String? = null,
-    val detail: String? = null
+    val value: String?
 )
 
 data class NetworkScanProgress(

@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Devices
-import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.WifiFind
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -57,7 +56,6 @@ fun DevicesScreen(vm: CamProbeViewModel, navController: NavController) {
     val selected by vm.selectedDevice.collectAsStateWithLifecycle()
     val scan by vm.scan.collectAsStateWithLifecycle()
     val authorized by vm.authorizedUse.collectAsStateWithLifecycle()
-    val networkServices by vm.networkServices.collectAsStateWithLifecycle()
     var filter by remember { mutableStateOf("all") }
     var analyzeTarget by remember { mutableStateOf<DeviceEntity?>(null) }
 
@@ -114,27 +112,6 @@ fun DevicesScreen(vm: CamProbeViewModel, navController: NavController) {
                         Spacer(Modifier.width(6.dp))
                         Text("Bluetooth")
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = { vm.runAdvancedNetworkScan(selected?.id) },
-                    enabled = !scan.isBusy && authorized,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.TravelExplore, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (scan.advancedNetworkScanning) "Descubriendo SSDP/mDNS/MQTT/WebSocket…" else "Descubrimiento avanzado (SSDP, mDNS, MQTT, WebSocket)")
-                }
-            }
-        }
-        if (networkServices.isNotEmpty()) {
-            item {
-                SectionCard(title = "Servicios de red (${networkServices.size})", icon = Icons.Default.TravelExplore) {
-                    networkServices.take(20).forEach { s ->
-                        Text("• ${s.source}/${s.protocol} · ${s.name ?: "sin nombre"} · ${s.host ?: "—"}:${s.port ?: "—"}", style = MaterialTheme.typography.bodySmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        if (!s.details.isNullOrBlank()) Text("  ${s.details.take(260)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (networkServices.size > 20) Text("… y ${networkServices.size - 20} servicio(s) más", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

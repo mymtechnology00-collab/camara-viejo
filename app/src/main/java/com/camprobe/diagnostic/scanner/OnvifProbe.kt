@@ -42,13 +42,6 @@ data class OnvifEndpointResult(
     val error: String? = null
 )
 
-data class OnvifMediaResult(
-    val status: String,
-    val streamUri: String? = null,
-    val profiles: List<String> = emptyList(),
-    val detail: String
-)
-
 object OnvifProbe {
     private const val DISCOVERY_ADDRESS = "239.255.255.250"
     private const val DISCOVERY_PORT = 3702
@@ -231,69 +224,6 @@ object OnvifProbe {
             evidence = evidence
         )
     }
-
-    fun queryMediaStream(
-        endpointUrl: String,
-        credentials: OnvifCredentials? = null,
-        timeoutMs: Int = 2600
-    ): OnvifMediaResult {
-        val capsBody = """<GetCapabilities xmlns="$DEVICE_NS"><Category>All</Category></GetCapabilities>"""
-        val caps = postSoap(endpointUrl, capsBody, "$DEVICE_NS/GetCapabilities", credentials, timeoutMs)
-        if (caps.code == 401 || caps.code == 403) {
-            return OnvifMediaResult("AUTH_REQUIRED", null, emptyList(), "GetCapabilities requiere autenticación (HTTP ${caps.code}); aporta credenciales ONVIF autorizadas.")
-        }
-        if (caps.code != 200 || !caps.body.contains("GetCapabilitiesResponse", ignoreCase = true)) {
-            return OnvifMediaResult("NOT_DETECTED", null, emptyList(), "No se obtuvo GetCapabilities ONVIF (HTTP ${caps.code ?: "?"}).")
-        }
-        val mediaXaddr = parseMediaXaddr(caps.body)
-            ?: return OnvifMediaResult("NOT_DETECTED", null, emptyList(), "GetCapabilities no anunció un servicio Media con XAddr.")
-        val endpointHost = runCatching { URL(endpointUrl).host }.getOrNull()
-        val mediaHost = runCatching { URL(mediaXaddr).host }.getOrNull()
-        if (mediaXaddr.isBlank() || (!mediaHost.isNullOrBlank() && !endpointHost.isNullOrBlank() && mediaHost != endpointHost)) {
-            return OnvifMediaResult("INCONCLUSIVE", null, emptyList(), "Media XAddr ($mediaXaddr) no coincide con el host del dispositivo ($endpointHost); no se consulta otro host.")
-        }
-        val profilesBody = """<GetProfiles xmlns="http://www.onvif.org/ver10/media/wsdl"/>"""
-        val profilesResp = postSoap(mediaXaddr, profilesBody, "http://www.onvif.org/ver10/media/wsdl/GetProfiles", credentials, timeoutMs)
-        if (profilesResp.code == 401 || profilesResp.code == 403) {
-            return OnvifMediaResult("AUTH_REQUIRED", null, emptyList(), "GetProfiles requiere autenticación (HTTP ${profilesResp.code}).")
-        }
-        if (profilesResp.code != 200) {
-            return OnvifMediaResult("INCONCLUSIVE", null, emptyList(), "GetProfiles no respondió correctamente (HTTP ${profilesResp.code ?: "?"}).")
-        }
-        val profiles = parseProfileTokens(profilesResp.body)
-        if (profiles.isEmpty()) {
-            return OnvifMediaResult("INCONCLUSIVE", null, emptyList(), "GetProfiles respondió sin perfiles con token reconocible.")
-        }
-        val token = escapeXml(profiles.first())
-        val streamBody = """<GetStreamUri xmlns="http://www.onvif.org/ver10/media/wsdl"><ProfileToken>$token</ProfileToken><StreamSetup><Stream>RTP-Unicast</Stream><Transport><Protocol>RTSP</Protocol></Transport></StreamSetup></GetStreamUri>"""
-        val streamResp = postSoap(mediaXaddr, streamBody, "http://www.onvif.org/ver10/media/wsdl/GetStreamUri", credentials, timeoutMs)
-        if (streamResp.code == 401 || streamResp.code == 403) {
-            return OnvifMediaResult("AUTH_REQUIRED", null, profiles, "GetStreamUri requiere autenticación (HTTP ${streamResp.code}).")
-        }
-        val uri = parseStreamUri(streamResp.body)
-        return if (uri != null) {
-            OnvifMediaResult("CONFIRMED", uri, profiles, "GetStreamUri confirmó una URI de vídeo RTSP para el perfil ${profiles.first()} (${profiles.size} perfil(es)).")
-        } else {
-            OnvifMediaResult("INCONCLUSIVE", null, profiles, "GetStreamUri no devolvió una URI rtsp:// reconocible (HTTP ${streamResp.code ?: "?"}).")
-        }
-    }
-
-    fun parseMediaXaddr(capabilitiesXml: String): String? {
-        val mediaBlock = Regex("<(?:[A-Za-z0-9_.-]+:)?Media(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z0-9_.-]+:)?Media>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-            .find(capabilitiesXml)?.groupValues?.getOrNull(1) ?: return null
-        return xmlValue(mediaBlock, "XAddr")
-    }
-
-    fun parseProfileTokens(profilesXml: String): List<String> {
-        val regex = Regex("<(?:[A-Za-z0-9_.-]+:)?Profiles\\b[^>]*\\btoken=\"([^\"]+)\"", RegexOption.IGNORE_CASE)
-        return regex.findAll(profilesXml).map { it.groupValues[1] }.distinct().take(10).toList()
-    }
-
-    fun parseStreamUri(streamXml: String): String? =
-        xmlValue(streamXml, "Uri")?.takeIf { it.startsWith("rtsp://", true) }
-
-    private fun escapeXml(value: String): String = value
-        .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&apos;")
 
     fun parseDeviceInformation(xml: String): OnvifDeviceInfo = OnvifDeviceInfo(
         manufacturer = xmlValue(xml, "Manufacturer"),

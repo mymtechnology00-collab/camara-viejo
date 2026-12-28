@@ -1,10 +1,14 @@
 # CamProbe: informe de etapas, archivos y compilación
 
-Proyecto: **CamProbe 1.0.2 (edición Android 7+)** · Paquete: `com.camprobe.diagnostic` · `minSdk 24` · `targetSdk 35`.
+Proyecto: **CamProbe 2.0.3 (edición mínima Android 7+, basada exactamente en 1.0.2)** · Paquete: `com.camprobe.diagnostic` · `minSdk 24` · `targetSdk 35`.
 
 Repositorio de esta edición: <https://github.com/mymtechnology00-collab/camara-viejo>. La versión 1.0.0 para Android 10+ permanece en <https://github.com/mymtechnology00-collab/Camara>.
 
 Este documento resume qué se creó en cada etapa, qué responsabilidad tiene cada archivo, qué se compiló y qué queda pendiente de prueba física. No sustituye al [README](../README.md), a [TESTING.md](../TESTING.md) ni a la [guía de investigación](INVESTIGATION_GUIDE.md).
+
+## Nota 2.0.3
+
+La versión publicada 2.0.3 usa exactamente el código de 1.0.2 (mismo DEX: 2.768.944 bytes, 3.371 clases, 17.878 métodos) y solo cambia versionCode/versionName. Los módulos 2.0 desarrollados en 2.0.0–2.0.2 siguen en el historial de Git, pero no se incluyen en esta edición mínima porque el móvil Android 7 no completaba la instalación con el DEX mayor.
 
 ## Resumen de compilación
 
@@ -20,7 +24,7 @@ Este documento resume qué se creó en cada etapa, qué responsabilidad tiene ca
 | APK debug | Generado; ~57 MB (incluye todas las clases de iconos) |
 | APK release | Generado; 1,5 MB (1.499.049 bytes), R8 + reducción de recursos, minSdk 24, extractNativeLibs=true, firmado con v1+v2 con clave de depuración |
 | Verificación | `apksigner verify --min-sdk-version 23`: v1+v2 correctas; `aapt2`: minSdk 24; `zipalign` correcto; serializadores y Room presentes en el DEX; instalación y arranque correctos en emulador Android 7.0 (API 24) |
-| APK publicado | `dist/CamProbe-1.0.2.apk` (1.499.049 bytes), SHA-256 `5b86d3320d90401106e9a141adb42678f15a226b7eadb31c44067dde500b3392` |
+| APK publicado | `dist/CamProbe-2.0.3.apk` (1.499.049 bytes), SHA-256 `52433adea7fd79b2ec10a60acb6cd6c40212858ceb5971b2ceeb5aff5f575396` |
 | Prueba en dispositivo físico | **Pendiente**: el Sandbox no tiene teléfono ni cámara E27 |
 
 El APK release está firmado con la clave de depuración estándar de Android para permitir sideload. No es una firma de producción. Ver [Compilación y firma](../README.md#compilación-y-firma).
