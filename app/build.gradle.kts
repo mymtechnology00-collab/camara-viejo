@@ -14,8 +14,8 @@ android {
         applicationId = "com.camprobe.diagnostic"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -67,6 +67,10 @@ android {
         buildConfig = true
     }
     packaging {
+        // Android 7: empaquetar las librerías nativas de forma clásica (extraíbles) para máxima compatibilidad del instalador.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

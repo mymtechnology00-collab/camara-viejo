@@ -1,4 +1,4 @@
-# CamProbe 1.0.1 — Diagnóstico de cámaras IP y IoT (edición Android 7+)
+# CamProbe 1.0.2 — Diagnóstico de cámaras IP y IoT (edición Android 7+)
 
 **CamProbe** es una aplicación Android de **diagnóstico y recopilación de evidencia** para investigar cámaras IP desconocidas, incluidas cámaras E27 con Wi-Fi 2,4 GHz que se configuran con Yi IoT. No controla la cámara, no transmite vídeo, no usa credenciales de Yi IoT y no modifica firmware.
 
@@ -8,13 +8,13 @@ La versión original para Android 10+ (CamProbe 1.0.0) permanece sin cambios en 
 
 ## Descarga del APK
 
-- **APK instalable (Android 7.0 o superior, 1,5 MB):** [CamProbe-1.0.1.apk](https://github.com/mymtechnology00-collab/camara-viejo/raw/main/dist/CamProbe-1.0.1.apk)
-- **Suma SHA-256:** `3000f41813b83a0f592d67c3a9fa39a9c42b7036cdaa704e0c50c15b6f32d847` ([SHA256SUMS.txt](https://github.com/mymtechnology00-collab/camara-viejo/blob/main/dist/SHA256SUMS.txt))
+- **APK instalable (Android 7.0 o superior, 1,5 MB):** [CamProbe-1.0.2.apk](https://github.com/mymtechnology00-collab/camara-viejo/raw/main/dist/CamProbe-1.0.2.apk)
+- **Suma SHA-256:** `5b86d3320d90401106e9a141adb42678f15a226b7eadb31c44067dde500b3392` ([SHA256SUMS.txt](https://github.com/mymtechnology00-collab/camara-viejo/blob/main/dist/SHA256SUMS.txt))
 - **Código fuente completo:** [repositorio camara-viejo](https://github.com/mymtechnology00-collab/camara-viejo)
 
-El APK es una compilación **release optimizada con R8**, con `minSdk 24` (Android 7.0) y firmada con **v1 (JAR), v2 y v3** usando la **clave de depuración de Android** para permitir la instalación directa (sideload). Es instalable y verificable con `apksigner`, pero no está firmado con una clave de publicación propia ni preparado para Google Play. Para distribuir de forma amplia, genera tu propia clave y vuelve a firmar (ver [Compilación y firma](#compilación-y-firma)).
+El APK es una compilación **release optimizada con R8**, con `minSdk 24` (Android 7.0) y firmada con **v1 (JAR) y v2** usando la **clave de depuración de Android** para permitir la instalación directa (sideload). Es instalable y verificable con `apksigner`, pero no está firmado con una clave de publicación propia ni preparado para Google Play. Para distribuir de forma amplia, genera tu propia clave y vuelve a firmar (ver [Compilación y firma](#compilación-y-firma)).
 
-**Estado de verificación:** el proyecto compila en el Sandbox con JDK 17, Android SDK 35 y Gradle 8.9; pasan 23 pruebas unitarias; el APK 1.0.1 se generó, se firmó con v1+v2+v3, se verificó con `apksigner` y `aapt2`, y se comprobó que conserva las clases de Room y los serializadores de los informes. **No se dispone de un dispositivo Android físico en el Sandbox**, por lo que las pruebas en hardware real (Android 7, BLE, Wi-Fi, cámara E27) están pendientes y se documentan en [TESTING.md](TESTING.md).
+**Estado de verificación:** el proyecto compila en el Sandbox con JDK 17, Android SDK 35 y Gradle 8.9; pasan 23 pruebas unitarias; el APK 1.0.2 se generó, se firmó con v1+v2, se verificó con `apksigner` y `aapt2`, y se comprobó que conserva las clases de Room y los serializadores de los informes. Se instaló y arrancó correctamente en un emulador Android 7.0 (API 24, x86_64). **No se dispone de un teléfono físico en el Sandbox**, por lo que las pruebas en hardware real (Android 7, BLE, Wi-Fi, cámara E27) siguen pendientes y se documentan en [TESTING.md](TESTING.md).
 
 ## Qué hace
 
@@ -31,7 +31,7 @@ El APK es una compilación **release optimizada con R8**, con `minSdk 24` (Andro
 
 ## Inicio rápido
 
-1. Instala `dist/CamProbe-1.0.1.apk` en un Android 7.0+ (activa «Instalar apps desconocidas» para el navegador o gestor de archivos).
+1. Instala `dist/CamProbe-1.0.2.apk` en un Android 7.0+ (activa «Instalar apps desconocidas» para el navegador o gestor de archivos).
 2. Abre **Ajustes**, activa la confirmación de uso autorizado y concedes los permisos. La app explica cada permiso.
 3. Conecta el teléfono a la misma red Wi-Fi local que la cámara.
 4. En **Inicio**, pulsa **Escanear red local** y espera al descubrimiento.
@@ -115,14 +115,14 @@ echo "sdk.dir=/ruta/a/Android/Sdk" > local.properties
 ./gradlew assembleRelease
 # Salida: app/build/outputs/apk/release/app-release.apk
 
-# 5. Firmar con v1 (JAR) + v2 + v3 para el APK publicado
+# 5. Firmar con v1 (JAR) + v2 para el APK publicado
 ./scripts/sign-compat.sh
-# Salida: dist/CamProbe-1.0.1.apk
+# Salida: dist/CamProbe-1.0.2.apk
 ```
 
 También se puede abrir la carpeta del proyecto en Android Studio (Ladybug o posterior), sincronizar Gradle y ejecutar en un dispositivo físico.
 
-**Firma:** `./gradlew assembleRelease` usa una configuración `releaseCompat` con la clave de depuración estándar (`~/.android/debug.keystore`). Como `minSdk` es 24, Android Gradle Plugin genera firma v2+v3; para incluir también la firma v1 (JAR) el APK publicado se pasa por `scripts/sign-compat.sh`, que fuerza v1+v2+v3 con `apksigner`. El script usa por defecto `androiddebugkey`; si la clave aún no existe, ejecuta antes `./gradlew assembleDebug` o ábrelo una vez en Android Studio.
+**Firma:** `./gradlew assembleRelease` usa una configuración `releaseCompat` con la clave de depuración estándar (`~/.android/debug.keystore`). Como `minSdk` es 24, Android Gradle Plugin genera firma v2 (y v3); para esta edición Android 7 el APK publicado se pasa por `scripts/sign-compat.sh`, que fuerza v1 (JAR) + v2 y omite v3 deliberadamente (en API 24-27 no aporta nada y v1+v2 cubren Android 7-15). El script usa por defecto `androiddebugkey`; si la clave aún no existe, ejecuta antes `./gradlew assembleDebug` o ábrelo una vez en Android Studio.
 
 Para una distribución con clave propia:
 
@@ -135,10 +135,22 @@ El keystore de depuración usado aquí es el estándar de Android; cualquiera co
 ## Instalación
 
 ```bash
-adb install -r dist/CamProbe-1.0.1.apk
+adb install -r dist/CamProbe-1.0.2.apk
 ```
 
 O copia el APK al teléfono y ábrelo desde el gestor de archivos. La app pide Android 7.0 (API 24) como mínimo y tiene como objetivo API 35. Los iconos incluyen versiones PNG heredadas para Android 7.x y adaptativas para Android 8+.
+
+## Instalación en Android 7 y tiempos de espera
+
+La versión 1.0.2 usa el empaquetado clásico de librerías nativas (`extractNativeLibs=true`) y firma v1 (JAR) + v2, sin bloque v3, para minimizar riesgos del instalador en Android 7. En el emulador Android 7.0 (API 24, x86_64) la instalación terminó correctamente en unos 33 s (emulación por software, sin aceleración) y la app abrió en unos 9 s; la pantalla de inicio y Ajustes funcionaron sin errores.
+
+En un teléfono Android 7 real la instalación puede tardar decenas de segundos o más porque el sistema ejecuta `dex2oat` (verificación de unas 3.400 clases de Jetpack Compose) y Play Protect puede escanear el APK. Si la pantalla se queda en «Instalando…» durante varios minutos:
+
+1. Mantén la pantalla encendida y el teléfono conectado a corriente; no cierres el instalador.
+2. Comprueba que hay al menos 100 MB libres y que no hay un diálogo de Play Protect o de análisis de paquetes detrás.
+3. Instala desde **Ajustes → Aplicaciones → Acceso especial → Instalar apps desconocidas** o desde un gestor de archivos, no desde un visor de descargas.
+4. Si sigue atascado, reinicia el teléfono y prueba con `adb install -r dist/CamProbe-1.0.2.apk`; `adb` muestra el error real si el instalador lo produce.
+5. No es necesario desactivar Play Protect de forma permanente; si el escaneo es la causa, aparecerá una advertencia que puedes revisar antes de continuar.
 
 ## Metodología de análisis de nube
 
@@ -168,7 +180,7 @@ El estado de dependencia de nube solo pasa a **Ruta local probable** si RTSP est
 ## Pruebas
 
 - **Unitarias:** 23 pruebas en 6 suites: red IPv4, puertos, RTSP, HTTP, ONVIF e informes. Ejecutar con `./gradlew testDebugUnitTest`.
-- **Verificación del APK:** `apksigner verify --verbose --min-sdk-version 23 dist/CamProbe-1.0.1.apk` (v1+v2+v3), `aapt2 dump badging` (minSdk 24), comprobación de `zipalign` y revisión de clases Room/serializadores en el DEX.
+- **Verificación del APK:** `apksigner verify --verbose --min-sdk-version 23 dist/CamProbe-1.0.2.apk` (v1+v2), `aapt2 dump badging` (minSdk 24), comprobación de `zipalign` y revisión de clases Room/serializadores en el DEX.
 - **Guía física paso a paso:** [TESTING.md](TESTING.md).
 
 ## Documentación
