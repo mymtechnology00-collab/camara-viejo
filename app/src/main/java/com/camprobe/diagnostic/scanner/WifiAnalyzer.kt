@@ -78,18 +78,9 @@ object WifiAnalyzer {
     fun scanNetworks(context: Context): WifiScanResult {
         val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
             ?: return WifiScanResult(error = "WifiManager no disponible en este dispositivo.")
-        var scanError: String? = null
-        try {
-            @Suppress("DEPRECATION")
-            wifi.startScan()
-        } catch (e: SecurityException) {
-            scanError = "Faltan permisos para escanear redes Wi-Fi."
-        } catch (e: Exception) {
-            scanError = "No se pudo iniciar el escaneo Wi-Fi: ${e.message?.take(120)}"
-        }
-        if (scanError == null) {
-            try { Thread.sleep(1500) } catch (_: InterruptedException) {}
-        }
+        // Edición ligera Android 7: no se declara CHANGE_WIFI_STATE ni se fuerza startScan;
+        // se usan los resultados que Android tenga en caché (pueden estar vacíos).
+        val scanError: String? = null
         val results: List<ScanResult> = try {
             @Suppress("DEPRECATION")
             wifi.scanResults.orEmpty()

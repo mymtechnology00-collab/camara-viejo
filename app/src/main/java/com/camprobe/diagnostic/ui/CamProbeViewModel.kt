@@ -548,16 +548,6 @@ class CamProbeViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun saveQrFromImage(uri: android.net.Uri) {
-        val context = getApplication<Application>()
-        viewModelScope.launch {
-            val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                com.camprobe.diagnostic.scanner.QrImageDecoder.decodeFromUri(context, uri)
-            }
-            decoded.onSuccess { saveQr(it) }.onFailure { postMessage(it.message ?: "No se pudo decodificar el QR de la imagen.") }
-        }
-    }
-
     fun captureWifiSnapshot(note: String = "") {
         if (!settings.authorizedUse.value) {
             postMessage("Confirma primero la autorización de uso en Ajustes.")
