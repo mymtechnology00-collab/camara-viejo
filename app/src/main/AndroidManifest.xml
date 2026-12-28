@@ -51,6 +51,7 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CamProbe"
         android:usesCleartextTraffic="true"
+        android:vmSafeMode="true"
         tools:targetApi="35">
 
         <activity

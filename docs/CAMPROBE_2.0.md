@@ -34,9 +34,9 @@ RTSP, ONVIF (descubrimiento, dispositivo y Media), HTTP, HTTPS, HLS, HTTP vídeo
 
 ## Pruebas realizadas
 
-- 36 pruebas unitarias, 10 suites, 0 fallos (`./gradlew testDebugUnitTest`): incluye QR/redacción, comparador, SSDP, mDNS (parser binario), SDP, HLS, ONVIF Media y pruebas previas.
-- APK 2.0.0 release (R8) firmado v1+v2, `minSdk 24`, `extractNativeLibs=true`, `zipalign` correcto.
-- Emulador Android 7.0 API 24 x86_64: actualización desde 1.0.2 e instalación correcta, arranque sin cuelgues, migración Room 1→2 correcta; Inicio, Herramientas y Ajustes abren.
+- 36 pruebas unitarias, 9 suites, 0 fallos (`./gradlew testDebugUnitTest`): incluye QR/redacción, comparador, SSDP, mDNS (parser binario), SDP, HLS, ONVIF Media y pruebas previas.
+- APK 2.0.1 release (R8) firmado v1+v2, `minSdk 24`, `extractNativeLibs=true`, `vmSafeMode=true`, `zipalign` correcto.
+- Emulador Android 7.0 API 24 x86_64: instalación limpia 11 s y actualización desde 1.0.2 12 s; `vmSafeMode=true` redujo `dex2oat` a 8,4 s; arranque ~5 s sin cuelgues, migración Room 1→2 correcta; Inicio, Herramientas y Ajustes abren.
 - **No probado en teléfono físico ni con cámara E27 real** en este Sandbox: BLE real, SoftAP, ONVIF Media con credenciales, HLS real, captura de notificaciones y comparación con dos cámaras requieren hardware.
 
 ## Pendientes / limitaciones

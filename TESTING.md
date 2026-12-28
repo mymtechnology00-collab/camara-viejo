@@ -22,23 +22,23 @@ Resultado de la compilación de referencia (Sandbox, JDK 17, Android SDK 35, Gra
 Verificación del APK:
 
 ```bash
-$ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --min-sdk-version 23 --print-certs dist/CamProbe-2.0.0.apk
-$ANDROID_HOME/build-tools/35.0.0/aapt2 dump badging dist/CamProbe-2.0.0.apk
-$ANDROID_HOME/build-tools/35.0.0/zipalign -c -v 4 dist/CamProbe-2.0.0.apk
-sha256sum dist/CamProbe-2.0.0.apk
+$ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose --min-sdk-version 23 --print-certs dist/CamProbe-2.0.1.apk
+$ANDROID_HOME/build-tools/35.0.0/aapt2 dump badging dist/CamProbe-2.0.1.apk
+$ANDROID_HOME/build-tools/35.0.0/zipalign -c -v 4 dist/CamProbe-2.0.1.apk
+sha256sum dist/CamProbe-2.0.1.apk
 ```
 
-Comprobado: firma v1 (JAR) y v2 presentes y válidas al verificar con `--min-sdk-version 23` (v3 omitido deliberadamente en esta edición); manifiesto con `minSdkVersion=24` (Android 7.0), `targetSdkVersion=35` y `extractNativeLibs=true`; APK de 1720233 bytes (1,7 MB); `zipalign` correcto; SHA-256 `3a7bdefe7a05cce7bd1347e187b7ca9b341ccd7bbaf94bdd13725d50173be779`. En el DEX release se conservan `CamProbeDatabase_Impl`, los serializadores de todos los modelos de informe y `DnsObservation`/`CloudPortCheck`.
+Comprobado: firma v1 (JAR) y v2 presentes y válidas al verificar con `--min-sdk-version 23` (v3 omitido deliberadamente en esta edición); manifiesto con `minSdkVersion=24` (Android 7.0), `targetSdkVersion=35` y `extractNativeLibs=true`; APK de 1720233 bytes (1,7 MB); `zipalign` correcto; SHA-256 `c670647c53386766bbd0ff1b95540bff4bc46dcfc18a733a57496e840e92d571`. En el DEX release se conservan `CamProbeDatabase_Impl`, los serializadores de todos los modelos de informe y `DnsObservation`/`CloudPortCheck`.
 
 Nota: `apksigner verify` sin `--min-sdk-version` usa el `minSdk` del manifiesto (24) y por eso puede mostrar `v1: false` aunque los archivos JAR de firma estén presentes; con `--min-sdk-version 23` se comprueba que v1 y v2 son válidas (v3 se omite en la edición Android 7). Android 7.0+ usa v2, y v1 queda como respaldo para instaladores y herramientas antiguas.
 
-**Prueba en emulador Android 7.0 (API 24, x86_64, AOSP, sin Google Play):** el APK 2.0.0 se instaló con `adb install -r` (33 s en emulación por software, sin KVM) y la app arrancó correctamente (unos 9 s); se abrió la pantalla de inicio y la de Ajustes sin errores. El APK 1.0.1 también se instaló y arrancó en el mismo emulador (39 s en frío). La instalación en el emulador ejecuta `dex2oat --compiler-filter=interpret-only` durante unos 15 s y luego completa el registro del paquete; no se observó ningún fallo del paquete. En un teléfono Android 7 físico el tiempo depende de CPU, almacenamiento y Play Protect.
+**Prueba en emulador Android 7.0 (API 24, x86_64, AOSP, sin Google Play):** el APK 2.0.1 se instaló desde cero en 11 s y actualizado desde 1.0.2 en 12 s (emulación por software, sin KVM). El registro del sistema confirma `vmSafeMode=true` y `dex2oat` tardó 8,4 s frente a ~15 s de versiones anteriores; la app arrancó en unos 5 s y la migración Room 1→2 no produjo errores. El APK 2.0.0 tardó 41 s en el mismo entorno.
 
 **No se pudo probar en un dispositivo físico ni en una cámara E27 real dentro del Sandbox.** Las pruebas siguientes deben ejecutarse en hardware antes de considerar la app validada para campo.
 
 ## 2. Preparación del dispositivo de prueba
 
-1. Instalar el APK: `adb install -r dist/CamProbe-2.0.0.apk`.
+1. Instalar el APK: `adb install -r dist/CamProbe-2.0.1.apk`.
 2. Conceder permisos desde **Ajustes → Permisos y privacidad**. Probar primero con todos los permisos concedidos; después repetir con permisos denegados para verificar que la app explica el bloqueo y no falla.
 3. Activar **Ajustes → Autorización de uso**. Sin esa confirmación, los botones de escaneo deben mostrar un aviso y no ejecutar nada.
 4. Anotar: modelo del teléfono, versión de Android, router, SSID (2,4 GHz), IP del teléfono, IP de la cámara y nombre BLE observado.
@@ -143,7 +143,7 @@ Comprobar:
 
 ## 4. Criterios de aceptación
 
-La versión 2.0.0 se considera validada para un dispositivo y una cámara concretos cuando:
+La versión 2.0.1 se considera validada para un dispositivo y una cámara concretos cuando:
 
 1. No hay cierres durante 30 minutos de uso con escaneos BLE, red, análisis y exportación.
 2. BLE y GATT se comportan según la checklist sin escrituras no autorizadas.
