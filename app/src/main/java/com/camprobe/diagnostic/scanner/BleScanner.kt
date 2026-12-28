@@ -21,6 +21,7 @@ import android.os.Looper
 import android.os.ParcelUuid
 import com.camprobe.diagnostic.domain.model.BleDeviceInfo
 import com.camprobe.diagnostic.domain.model.GattCharacteristicData
+import com.camprobe.diagnostic.domain.model.GattEventData
 import com.camprobe.diagnostic.util.Formatters
 import java.util.UUID
 
@@ -37,7 +38,7 @@ class BleScanner(context: Context) {
 
     interface GattListener {
         fun onProgress(message: String)
-        fun onComplete(records: List<GattCharacteristicData>, warning: String?)
+        fun onComplete(records: List<GattCharacteristicData>, events: List<GattEventData>, warning: String?)
         fun onError(message: String)
     }
 
@@ -50,9 +51,15 @@ class BleScanner(context: Context) {
     private var gatt: BluetoothGatt? = null
     private var gattListener: GattListener? = null
     private var gattRecords = mutableListOf<GattCharacteristicData>()
+    private var gattEvents = mutableListOf<GattEventData>()
     private var gattCharacteristics = mutableListOf<BluetoothGattCharacteristic>()
     private var gattReadQueue = ArrayDeque<Int>()
+    private var gattSubQueue = ArrayDeque<Int>()
     private var gattCurrentRead: Int? = null
+    private var gattCurrentSub: Int? = null
+    private var gattSubscribeNotifications = true
+    private var gattObserveMs = 3500L
+    private var gattNotifyFinish: Runnable? = null
     private var gattFinished = false
     private var gattTimeout: Runnable? = null
 
@@ -210,7 +217,12 @@ class BleScanner(context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    fun connectAndEnumerate(address: String, listener: GattListener) {
+    fun connectAndEnumerate(
+        address: String,
+        listener: GattListener,
+        subscribeNotifications: Boolean = true,
+        observeNotificationsMs: Long = 3500L
+    ) {
         val adapter = manager?.adapter
         if (adapter == null) {
             listener.onError("Este dispositivo no tiene adaptador Bluetooth.")
@@ -227,10 +239,17 @@ class BleScanner(context: Context) {
             }
             gattListener = listener
             gattRecords = mutableListOf()
+            gattEvents = mutableListOf()
             gattCharacteristics = mutableListOf()
             gattReadQueue = ArrayDeque()
+            gattSubQueue = ArrayDeque()
             gattCurrentRead = null
+            gattCurrentSub = null
+            gattSubscribeNotifications = subscribeNotifications
+            gattObserveMs = observeNotificationsMs
+            gattNotifyFinish = null
             gattFinished = false
+            gattEvents.add(GattEventData(type = "CONNECTING", detail = "Iniciando conexión a $address"))
         }
         val device = try {
             adapter.getRemoteDevice(address)
@@ -241,11 +260,17 @@ class BleScanner(context: Context) {
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
+                    synchronized(this@BleScanner) {
+                        gattEvents.add(GattEventData(type = "ERROR", detail = "Conexión GATT fallida (estado $status)"))
+                    }
                     finishGatt(error = "Conexión GATT fallida (estado $status).")
                     return
                 }
                 when (newState) {
                     BluetoothProfile.STATE_CONNECTED -> {
+                        synchronized(this@BleScanner) {
+                            gattEvents.add(GattEventData(type = "CONNECTED", detail = "Conectado a ${g.device.address}"))
+                        }
                         listener.onProgress("Conectado. Descubriendo servicios GATT…")
                         try {
                             if (!g.discoverServices()) finishGatt(error = "No se pudo iniciar el descubrimiento de servicios GATT.")
@@ -254,6 +279,9 @@ class BleScanner(context: Context) {
                         }
                     }
                     BluetoothProfile.STATE_DISCONNECTED -> {
+                        synchronized(this@BleScanner) {
+                            gattEvents.add(GattEventData(type = "DISCONNECTED", detail = "Conexión GATT cerrada"))
+                        }
                         if (!gattFinished) {
                             finishGatt(error = if (gattRecords.isEmpty()) "El dispositivo se desconectó antes de descubrir servicios." else null)
                         }
@@ -263,11 +291,17 @@ class BleScanner(context: Context) {
 
             override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
                 if (status != BluetoothGatt.GATT_SUCCESS) {
+                    synchronized(this@BleScanner) {
+                        gattEvents.add(GattEventData(type = "ERROR", detail = "Descubrimiento de servicios fallido (estado $status)"))
+                    }
                     finishGatt(error = "Descubrimiento de servicios fallido (estado $status).")
                     return
                 }
                 try {
                     buildGattRecords(g)
+                    synchronized(this@BleScanner) {
+                        gattEvents.add(GattEventData(type = "SERVICES_DISCOVERED", detail = "${gattRecords.size} característica(s) en ${g.services.orEmpty().size} servicio(s)"))
+                    }
                     startNextGattRead(g)
                 } catch (e: SecurityException) {
                     finishGatt(error = "Faltan permisos de Bluetooth para leer características GATT.")
@@ -295,6 +329,21 @@ class BleScanner(context: Context) {
             ) {
                 handleGattRead(g, status, value)
             }
+
+            override fun onDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+                handleDescriptorWrite(g, descriptor, status)
+            }
+
+            @Deprecated("Deprecated in API 33; se mantiene para Android 4.3-12.")
+            override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+                @Suppress("DEPRECATION")
+                val value = characteristic.value ?: ByteArray(0)
+                handleGattNotification(characteristic, value)
+            }
+
+            override fun onCharacteristicChanged(g: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+                handleGattNotification(characteristic, value)
+            }
         }
         try {
             val connection = device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
@@ -306,7 +355,7 @@ class BleScanner(context: Context) {
                 gatt = connection
                 val timeout = Runnable { finishGatt(error = "Tiempo de espera agotado enumerando GATT.") }
                 gattTimeout = timeout
-                mainHandler.postDelayed(timeout, 14_000L)
+                mainHandler.postDelayed(timeout, 20_000L)
             }
             listener.onProgress("Conectando a $address…")
         } catch (e: SecurityException) {
@@ -323,6 +372,7 @@ class BleScanner(context: Context) {
         gattRecords = mutableListOf()
         gattCharacteristics = mutableListOf()
         gattReadQueue = ArrayDeque()
+        gattSubQueue = ArrayDeque()
         for (service in g.services.orEmpty()) {
             for (characteristic in service.characteristics.orEmpty()) {
                 val props = characteristic.properties
@@ -330,6 +380,7 @@ class BleScanner(context: Context) {
                 val writable = props and (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
                 val notifiable = props and (BluetoothGattCharacteristic.PROPERTY_NOTIFY or BluetoothGattCharacteristic.PROPERTY_INDICATE) != 0
                 val cccdPresent = characteristic.getDescriptor(CCCD_UUID) != null
+                val descriptors = characteristic.descriptors.orEmpty().map { it.uuid.toString() }
                 val record = GattCharacteristicData(
                     serviceUuid = service.uuid.toString(),
                     characteristicUuid = characteristic.uuid.toString(),
@@ -338,11 +389,22 @@ class BleScanner(context: Context) {
                     writable = writable,
                     notifiable = notifiable,
                     cccdPresent = cccdPresent,
-                    value = null
+                    value = null,
+                    descriptors = descriptors
                 )
+                if (descriptors.isNotEmpty()) {
+                    gattEvents.add(
+                        GattEventData(
+                            type = "DESCRIPTORS",
+                            characteristicUuid = characteristic.uuid.toString(),
+                            detail = descriptors.joinToString(", ")
+                        )
+                    )
+                }
                 gattRecords.add(record)
                 gattCharacteristics.add(characteristic)
                 if (readable) gattReadQueue.add(gattRecords.lastIndex)
+                if (gattSubscribeNotifications && notifiable && cccdPresent) gattSubQueue.add(gattRecords.lastIndex)
             }
         }
         if (gattRecords.isEmpty()) {
@@ -355,7 +417,7 @@ class BleScanner(context: Context) {
         if (gattFinished) return
         val nextIndex = gattReadQueue.removeFirstOrNull()
         if (nextIndex == null) {
-            finishGatt(error = null)
+            startNextGattSubscription(g)
             return
         }
         gattCurrentRead = nextIndex
@@ -388,15 +450,109 @@ class BleScanner(context: Context) {
                 "Lectura fallida (estado $status)"
             }
             gattRecords[index] = gattRecords[index].copy(value = text)
+            gattEvents.add(
+                GattEventData(
+                    type = if (status == BluetoothGatt.GATT_SUCCESS) "READ" else "READ_ERROR",
+                    characteristicUuid = gattRecords[index].characteristicUuid,
+                    value = text,
+                    detail = if (status == BluetoothGatt.GATT_SUCCESS) "Lectura de característica" else "Error de lectura (estado $status)"
+                )
+            )
         }
         gattCurrentRead = null
         startNextGattRead(g)
     }
 
     @SuppressLint("MissingPermission")
+    private fun startNextGattSubscription(g: BluetoothGatt) {
+        if (gattFinished) return
+        val nextIndex = gattSubQueue.removeFirstOrNull()
+        if (nextIndex == null) {
+            val wait = Runnable {
+                finishGatt(error = null)
+            }
+            gattNotifyFinish = wait
+            mainHandler.postDelayed(wait, gattObserveMs)
+            gattEvents.add(GattEventData(type = "NOTIFY_WAIT", detail = "Esperando notificaciones ${gattObserveMs} ms"))
+            return
+        }
+        val characteristic = gattCharacteristics.getOrNull(nextIndex)
+        val descriptor = characteristic?.getDescriptor(CCCD_UUID)
+        if (characteristic == null || descriptor == null) {
+            startNextGattSubscription(g)
+            return
+        }
+        gattCurrentSub = nextIndex
+        val enableValue = if (characteristic.properties and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0) {
+            BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+        } else {
+            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        }
+        val okNotification = try {
+            g.setCharacteristicNotification(characteristic, true)
+        } catch (_: SecurityException) {
+            finishGatt(error = "Faltan permisos para suscribirse a notificaciones GATT.")
+            return
+        }
+        if (!okNotification) {
+            gattEvents.add(GattEventData(type = "SUBSCRIBE_ERROR", characteristicUuid = characteristic.uuid.toString(), detail = "setCharacteristicNotification devolvió false"))
+            gattCurrentSub = null
+            startNextGattSubscription(g)
+            return
+        }
+        val writeStarted: Boolean = try {
+            val started: Boolean
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                started = g.writeDescriptor(descriptor, enableValue) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                descriptor.value = enableValue
+                @Suppress("DEPRECATION")
+                started = g.writeDescriptor(descriptor)
+            }
+            started
+        } catch (_: SecurityException) {
+            finishGatt(error = "Faltan permisos para suscribirse a notificaciones GATT.")
+            return
+        }
+        if (!writeStarted) {
+            gattEvents.add(GattEventData(type = "SUBSCRIBE_ERROR", characteristicUuid = characteristic.uuid.toString(), detail = "No se pudo iniciar la escritura del CCCD"))
+            gattCurrentSub = null
+            startNextGattSubscription(g)
+        }
+    }
+
+    private fun handleDescriptorWrite(g: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+        val index = gattCurrentSub
+        val charUuid = index?.let { gattRecords.getOrNull(it)?.characteristicUuid }
+        gattEvents.add(
+            GattEventData(
+                type = if (status == BluetoothGatt.GATT_SUCCESS) "SUBSCRIBED" else "SUBSCRIBE_ERROR",
+                characteristicUuid = charUuid,
+                detail = "CCCD ${descriptor.uuid} " + if (status == BluetoothGatt.GATT_SUCCESS) "activado (estándar GATT)" else "falló (estado $status)"
+            )
+        )
+        gattCurrentSub = null
+        startNextGattSubscription(g)
+    }
+
+    private fun handleGattNotification(characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+        val text = if (value.isNotEmpty()) Formatters.printableOrHex(value, 80) else "(vacío)"
+        gattEvents.add(
+            GattEventData(
+                type = "NOTIFICATION",
+                characteristicUuid = characteristic.uuid.toString(),
+                value = text,
+                detail = "Notificación recibida (${value.size} bytes)"
+            )
+        )
+    }
+
+    @SuppressLint("MissingPermission")
     private fun finishGatt(error: String?) {
         val listener: GattListener?
         val records: List<GattCharacteristicData>
+        val events: List<GattEventData>
         val connection: BluetoothGatt?
         synchronized(this) {
             if (gattFinished) return
@@ -404,10 +560,13 @@ class BleScanner(context: Context) {
             listener = gattListener
             gattListener = null
             records = gattRecords.toList()
+            events = gattEvents.toList()
             connection = gatt
             gatt = null
             gattTimeout?.let { mainHandler.removeCallbacks(it) }
             gattTimeout = null
+            gattNotifyFinish?.let { mainHandler.removeCallbacks(it) }
+            gattNotifyFinish = null
         }
         try {
             connection?.disconnect()
@@ -416,7 +575,7 @@ class BleScanner(context: Context) {
         }
         if (listener != null) {
             if (error != null && records.isEmpty()) listener.onError(error)
-            else listener.onComplete(records, error)
+            else listener.onComplete(records, events, error)
         }
     }
 

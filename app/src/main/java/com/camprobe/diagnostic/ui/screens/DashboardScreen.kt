@@ -77,6 +77,7 @@ fun DashboardScreen(vm: CamProbeViewModel, navController: NavController) {
 
     var showPicker by remember { mutableStateOf(false) }
     var analyzeTarget by remember { mutableStateOf<DeviceEntity?>(null) }
+    var fullTarget by remember { mutableStateOf<DeviceEntity?>(null) }
 
     val bleLauncher = rememberBleReadyLauncher(
         onReady = {
@@ -130,6 +131,11 @@ fun DashboardScreen(vm: CamProbeViewModel, navController: NavController) {
                         scan.analyzingDeviceId != null -> "Analizando dispositivo…" to (scan.analysisProgress?.step ?: "Trabajando…")
                         scan.gattAddress != null -> "Enumerando GATT…" to (scan.gattStatus ?: "Conectando…")
                         scan.capturingCloud -> "Capturando instantánea de red…" to "Resolviendo DNS y comprobando servicios locales."
+                        scan.advancedNetworkScanning -> "Descubrimiento avanzado…" to "SSDP/UPnP, mDNS, ONVIF, MQTT y WebSocket."
+                        scan.videoDeviceId != null -> "Analizando protocolos de vídeo…" to (scan.videoProgress?.step ?: "RTSP, ONVIF Media, HLS y HTTP vídeo.")
+                        scan.connectivityRunning -> "Registrando escenario de conectividad…" to "Comprobando alcance local, servicios y RTSP."
+                        scan.comparing -> "Comparando dispositivos…" to "QR, GATT, fabricante, puertos y protocolos."
+                        scan.wifiScanning -> "Escaneando Wi-Fi…" to "Leyendo red actual y redes visibles."
                         else -> "" to ""
                     }
                     Text(title, style = MaterialTheme.typography.titleSmall)
@@ -252,6 +258,15 @@ fun DashboardScreen(vm: CamProbeViewModel, navController: NavController) {
                             modifier = Modifier.weight(1f)
                         ) { Text("Analizar") }
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = {
+                            if (current.localIp.isNullOrBlank()) vm.postMessage("El dispositivo seleccionado no tiene IP local. Edita su perfil o elige uno de red.")
+                            else fullTarget = current
+                        },
+                        enabled = !scan.isBusy && authorized && !current.localIp.isNullOrBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Diagnóstico completo (red, puertos, protocolos, vídeo, Wi-Fi)") }
                 }
             }
         }
@@ -320,6 +335,16 @@ fun DashboardScreen(vm: CamProbeViewModel, navController: NavController) {
             onConfirm = { credentials ->
                 analyzeTarget = null
                 vm.analyzeDevice(target.id, credentials)
+            }
+        )
+    }
+    fullTarget?.let { target ->
+        AnalyzeDialog(
+            deviceName = target.friendlyName,
+            onDismiss = { fullTarget = null },
+            onConfirm = { credentials ->
+                fullTarget = null
+                vm.runFullDiagnostic(target.id, credentials)
             }
         )
     }

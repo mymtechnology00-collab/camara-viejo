@@ -24,6 +24,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.camprobe.diagnostic.data.local.BleObservationEntity
+import com.camprobe.diagnostic.data.local.GattEventEntity
 import com.camprobe.diagnostic.ui.CamProbeViewModel
 import com.camprobe.diagnostic.ui.components.EmptyState
 import com.camprobe.diagnostic.ui.components.SectionCard
@@ -54,6 +56,8 @@ fun BleScreen(vm: CamProbeViewModel, navController: NavController) {
     val scan by vm.scan.collectAsStateWithLifecycle()
     val activeSessionId by vm.activeSessionId.collectAsStateWithLifecycle()
     val authorized by vm.authorizedUse.collectAsStateWithLifecycle()
+    val provisioning by vm.provisioningMode.collectAsStateWithLifecycle()
+    val gattEvents by vm.gattEvents.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var pendingGattAddress by remember { mutableStateOf<String?>(null) }
 
@@ -112,6 +116,14 @@ fun BleScreen(vm: CamProbeViewModel, navController: NavController) {
                     Spacer(Modifier.height(8.dp))
                     Text("Los escaneos están bloqueados hasta confirmar la autorización de uso en Ajustes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Modo aprovisionamiento", style = MaterialTheme.typography.titleSmall)
+                        Text("Observa GATT y notificaciones 12 s mientras configuras la cámara manualmente; las escrituras siguen deshabilitadas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = provisioning, onCheckedChange = { vm.setProvisioningMode(it) })
+                }
             }
         }
 
@@ -136,6 +148,18 @@ fun BleScreen(vm: CamProbeViewModel, navController: NavController) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (gattEvents.isNotEmpty()) {
+            item {
+                SectionCard(title = "Línea temporal GATT (${gattEvents.size})", icon = Icons.Default.Link) {
+                    Text("Eventos de conexión, descubrimiento, descriptores, lecturas y notificaciones (solo lectura + suscripción CCCD estándar).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    gattEvents.takeLast(16).reversed().forEach { e: GattEventEntity ->
+                        Text("${Formatters.shortTimestamp(e.timestamp)} · ${e.type}" + (e.characteristicUuid?.let { " · ${it.take(16)}…" } ?: "") + (e.value?.let { " · $it" } ?: "") + (e.detail?.takeIf { it != e.value }?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
             }
         }
 

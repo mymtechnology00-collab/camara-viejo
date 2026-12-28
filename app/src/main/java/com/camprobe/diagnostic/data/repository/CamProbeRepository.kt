@@ -7,6 +7,13 @@ import com.camprobe.diagnostic.BuildConfig
 import com.camprobe.diagnostic.data.local.BleObservationEntity
 import com.camprobe.diagnostic.data.local.CamProbeDatabase
 import com.camprobe.diagnostic.data.local.CloudSnapshotEntity
+import com.camprobe.diagnostic.data.local.ComparisonEntity
+import com.camprobe.diagnostic.data.local.ConnectivityScenarioEntity
+import com.camprobe.diagnostic.data.local.GattEventEntity
+import com.camprobe.diagnostic.data.local.NetworkServiceEntity
+import com.camprobe.diagnostic.data.local.QrAnalysisEntity
+import com.camprobe.diagnostic.data.local.VideoAnalysisEntity
+import com.camprobe.diagnostic.data.local.WifiSnapshotEntity
 import com.camprobe.diagnostic.data.local.DeviceEntity
 import com.camprobe.diagnostic.data.local.FindingEntity
 import com.camprobe.diagnostic.data.local.GattRecordEntity
@@ -19,9 +26,11 @@ import com.camprobe.diagnostic.domain.model.BleDeviceInfo
 import com.camprobe.diagnostic.domain.model.CloudDependencyStatus
 import com.camprobe.diagnostic.domain.model.CloudScenario
 import com.camprobe.diagnostic.domain.model.ConfidenceLevel
+import com.camprobe.diagnostic.domain.model.ConnectivityScenario
 import com.camprobe.diagnostic.domain.model.DeviceType
 import com.camprobe.diagnostic.domain.model.FindingStatus
 import com.camprobe.diagnostic.domain.model.GattCharacteristicData
+import com.camprobe.diagnostic.domain.model.GattEventData
 import com.camprobe.diagnostic.domain.model.NetworkScanProgress
 import com.camprobe.diagnostic.domain.model.OnvifCredentials
 import com.camprobe.diagnostic.domain.model.PortState
@@ -29,7 +38,16 @@ import com.camprobe.diagnostic.domain.model.ProtocolType
 import com.camprobe.diagnostic.report.DiagnosticReport
 import com.camprobe.diagnostic.report.ReportBuilder
 import com.camprobe.diagnostic.scanner.CloudProbe
+import com.camprobe.diagnostic.scanner.DeviceComparator
+import com.camprobe.diagnostic.scanner.HlsProbe
 import com.camprobe.diagnostic.scanner.HttpProbe
+import com.camprobe.diagnostic.scanner.MdnsProbe
+import com.camprobe.diagnostic.scanner.MqttProbe
+import com.camprobe.diagnostic.scanner.QrAnalyzer
+import com.camprobe.diagnostic.scanner.SsdpProbe
+import com.camprobe.diagnostic.scanner.WebSocketProbe
+import com.camprobe.diagnostic.scanner.WebSocketProbeResult
+import com.camprobe.diagnostic.scanner.WifiAnalyzer
 import com.camprobe.diagnostic.scanner.HttpProbeResult
 import com.camprobe.diagnostic.scanner.LocalNetworkProvider
 import com.camprobe.diagnostic.scanner.NetworkDiscoveryResult
@@ -53,6 +71,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.net.URL
+import java.net.URLDecoder
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.min
 
@@ -70,6 +89,13 @@ class CamProbeRepository(
     private val cloudDao = db.cloudDao()
     private val observationDao = db.observationDao()
     private val maintenanceDao = db.maintenanceDao()
+    private val qrDao = db.qrDao()
+    private val wifiDao = db.wifiDao()
+    private val networkServiceDao = db.networkServiceDao()
+    private val gattEventDao = db.gattEventDao()
+    private val connectivityDao = db.connectivityDao()
+    private val videoDao = db.videoDao()
+    private val comparisonDao = db.comparisonDao()
     private val sessionMutex = Mutex()
     private val analysisMutex = Mutex()
     private val networkMutex = Mutex()
@@ -87,9 +113,18 @@ class CamProbeRepository(
     fun observeObservations(sessionId: Long): Flow<List<ObservationEntity>> = observationDao.observeBySession(sessionId)
     fun observeSessionPorts(sessionId: Long): Flow<List<PortResultEntity>> = portDao.observeBySession(sessionId)
     fun observeSessionFindings(sessionId: Long): Flow<List<FindingEntity>> = findingDao.observeBySession(sessionId)
+    fun observeQr(sessionId: Long): Flow<List<QrAnalysisEntity>> = qrDao.observeBySession(sessionId)
+    fun observeWifi(sessionId: Long): Flow<List<WifiSnapshotEntity>> = wifiDao.observeBySession(sessionId)
+    fun observeNetworkServices(sessionId: Long): Flow<List<NetworkServiceEntity>> = networkServiceDao.observeBySession(sessionId)
+    fun observeGattEvents(sessionId: Long): Flow<List<GattEventEntity>> = gattEventDao.observeBySession(sessionId)
+    fun observeConnectivity(sessionId: Long): Flow<List<ConnectivityScenarioEntity>> = connectivityDao.observeBySession(sessionId)
+    fun observeVideo(sessionId: Long): Flow<List<VideoAnalysisEntity>> = videoDao.observeBySession(sessionId)
+    fun observeComparisons(sessionId: Long): Flow<List<ComparisonEntity>> = comparisonDao.observeBySession(sessionId)
+    fun observeAllDevices(): Flow<List<DeviceEntity>> = deviceDao.observeAll()
 
     suspend fun sessionsOnce(): List<SessionEntity> = sessionDao.listAll()
     suspend fun devicesOnce(sessionId: Long): List<DeviceEntity> = deviceDao.listBySession(sessionId)
+    suspend fun allDevicesOnce(): List<DeviceEntity> = deviceDao.listAll()
     suspend fun deviceOnce(deviceId: Long): DeviceEntity? = deviceDao.getById(deviceId)
     suspend fun sessionOnce(sessionId: Long): SessionEntity? = sessionDao.getById(sessionId)
 
@@ -787,9 +822,30 @@ class CamProbeRepository(
         }
     }
 
-    suspend fun saveGattRecords(sessionId: Long, deviceId: Long, address: String, records: List<GattCharacteristicData>, warning: String? = null) {
+    suspend fun saveGattRecords(
+        sessionId: Long,
+        deviceId: Long,
+        address: String,
+        records: List<GattCharacteristicData>,
+        events: List<GattEventData> = emptyList(),
+        warning: String? = null
+    ) {
         val now = System.currentTimeMillis()
         gattDao.deleteForDevice(deviceId)
+        gattEventDao.insertAll(
+            events.map { e ->
+                GattEventEntity(
+                    sessionId = sessionId,
+                    deviceId = deviceId,
+                    address = address,
+                    timestamp = e.timestamp,
+                    type = e.type,
+                    characteristicUuid = e.characteristicUuid,
+                    value = e.value ?: e.detail,
+                    detail = e.detail
+                )
+            }
+        )
         gattDao.insertAll(
             records.map {
                 GattRecordEntity(
@@ -887,6 +943,555 @@ class CamProbeRepository(
         }
     }
 
+    suspend fun saveQrAnalysis(sessionId: Long, deviceId: Long?, raw: String, label: String? = null): Result<Long> = runCatching {
+        withContext(Dispatchers.IO) {
+            if (raw.isBlank()) error("El contenido QR está vacío.")
+            val result = QrAnalyzer.analyze(raw)
+            val now = System.currentTimeMillis()
+            var targetId = deviceId
+            val evidenceLine = "QR analizado: formato=${result.format}, confianza=${result.confidence}, hash=${result.sha256.take(12)}…, contenido redactado=${result.rawRedacted.take(200)}"
+            if (targetId != null) {
+                val device = deviceDao.getById(targetId) ?: error("El dispositivo seleccionado no existe.")
+                val updated = device.copy(
+                    manufacturer = device.manufacturer ?: result.manufacturer,
+                    model = device.model ?: result.model,
+                    deviceType = if (device.deviceType == DeviceType.BLE_DEVICE.name || device.deviceType == DeviceType.UNKNOWN.name) DeviceType.UNKNOWN_IP_CAMERA.name else device.deviceType,
+                    evidence = if (device.evidence.contains(evidenceLine)) device.evidence else (device.evidence + "\n" + evidenceLine).trim(),
+                    lastSeen = now
+                )
+                deviceDao.update(updated)
+            } else {
+                val baseName = result.model?.takeIf { it.isNotBlank() } ?: result.identifiers.firstOrNull()?.take(28) ?: "QR ${result.sha256.take(6)}"
+                targetId = deviceDao.insert(
+                    DeviceEntity(
+                        sessionId = sessionId,
+                        friendlyName = baseName,
+                        deviceType = if (result.confidence == "HIGH") DeviceType.UNKNOWN_IP_CAMERA.name else DeviceType.UNKNOWN.name,
+                        manufacturer = result.manufacturer,
+                        model = result.model,
+                        discoveryTimestamp = now,
+                        lastSeen = now,
+                        confidence = if (result.confidence == "HIGH") ConfidenceLevel.PROBABLE.name else ConfidenceLevel.INCONCLUSIVE.name,
+                        confidenceScore = if (result.confidence == "HIGH") 30 else 10,
+                        evidence = evidenceLine,
+                        source = "QR"
+                    )
+                )
+            }
+            val qrId = qrDao.insert(
+                QrAnalysisEntity(
+                    sessionId = sessionId,
+                    deviceId = targetId,
+                    label = label?.trim()?.take(80)?.ifBlank { null },
+                    format = result.format,
+                    rawRedacted = result.rawRedacted,
+                    fieldsJson = result.fieldsJson,
+                    identifiersJson = result.identifiersJson,
+                    model = result.model,
+                    manufacturer = result.manufacturer,
+                    confidence = result.confidence,
+                    sha256 = result.sha256,
+                    rawLength = result.rawLength,
+                    timestamp = now
+                )
+            )
+            observationDao.insert(
+                ObservationEntity(
+                    sessionId = sessionId,
+                    deviceId = targetId,
+                    timestamp = now,
+                    category = "QR",
+                    message = "QR analizado (${result.format}, confianza ${result.confidence}): ${result.rawRedacted.take(220)}. Los secretos se almacenan redactados.",
+                    confidence = if (result.confidence == "HIGH") ConfidenceLevel.PROBABLE.name else ConfidenceLevel.INCONCLUSIVE.name
+                )
+            )
+            qrId
+        }
+    }
+
+    suspend fun captureWifiSnapshot(sessionId: Long, deviceId: Long?, note: String): Result<Long> = runCatching {
+        withContext(Dispatchers.IO) {
+            val scan = WifiAnalyzer.scanNetworks(context)
+            val data = WifiAnalyzer.currentSnapshot(context, scan)
+            val now = System.currentTimeMillis()
+            val id = wifiDao.insert(
+                WifiSnapshotEntity(
+                    sessionId = sessionId,
+                    deviceId = deviceId,
+                    capturedAt = now,
+                    ssid = data.ssid,
+                    bssid = data.bssid,
+                    ipAddress = data.ipAddress,
+                    gateway = data.gateway,
+                    subnet = data.subnet,
+                    frequencyMhz = data.frequencyMhz,
+                    rssi = data.rssi,
+                    linkSpeedMbps = data.linkSpeedMbps,
+                    internetAvailable = data.internetAvailable,
+                    wifiConnected = data.wifiConnected,
+                    networksJson = reportJson.encodeToString(data.networks),
+                    possibleCameraApsJson = reportJson.encodeToString(data.possibleCameraAps),
+                    note = note.trim()
+                )
+            )
+            val session = sessionDao.getById(sessionId)
+            if (session != null) {
+                sessionDao.update(session.copy(wifiSsid = data.ssid ?: session.wifiSsid, phoneIp = data.ipAddress ?: session.phoneIp, subnet = data.subnet ?: session.subnet))
+            }
+            val aps = data.possibleCameraAps.joinToString(", ") { it.ssid }.ifBlank { "ninguno" }
+            observationDao.insert(
+                ObservationEntity(
+                    sessionId = sessionId,
+                    deviceId = deviceId,
+                    timestamp = now,
+                    category = "WIFI",
+                    message = "Estado Wi-Fi registrado: SSID=${data.ssid ?: "no disponible"}, banda=${WifiAnalyzer.bandForFrequency(data.frequencyMhz)}, IP=${data.ipAddress ?: "—"}, internet=${if (data.internetAvailable) "sí" else "no"}, redes visibles=${data.networks.size}, posibles AP de cámara=$aps. ${data.error ?: ""}".trim(),
+                    confidence = ConfidenceLevel.CONFIRMED.name
+                )
+            )
+            id
+        }
+    }
+
+    suspend fun runAdvancedNetworkScan(sessionId: Long, deviceId: Long?): Result<Int> = networkMutex.withLock {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val snapshot = LocalNetworkProvider.snapshot(context)
+                if (!snapshot.isValid) error(snapshot.error ?: "No se pudo determinar la red local.")
+                val device = deviceId?.let { deviceDao.getById(it) }
+                val now = System.currentTimeMillis()
+                val lock = acquireMulticastLock()
+                val ssdp = try { SsdpProbe.discover(snapshot.phoneIp, 2200) } catch (_: Exception) { emptyList() }
+                val mdns = try { MdnsProbe.discover(snapshot.phoneIp, 2200) } catch (_: Exception) { emptyList() }
+                val onvif = try { OnvifProbe.discover(snapshot.phoneIp, 2200) } catch (_: Exception) { emptyList() }
+                releaseMulticastLock(lock)
+                listOf("SSDP", "MDNS", "ONVIF", "MQTT", "WEBSOCKET").forEach { networkServiceDao.deleteBySource(sessionId, it) }
+                val services = mutableListOf<NetworkServiceEntity>()
+                ssdp.forEach { s ->
+                    val host = s.sourceIp
+                    val linkedId = deviceDao.findByIp(sessionId, host)?.id ?: device?.let { d -> d.id.takeIf { d.localIp == host } }
+                    val port = runCatching { URL(s.location ?: "").port }.getOrNull()?.takeIf { it > 0 } ?: 1900
+                    val protocol = if (!s.deviceType.isNullOrBlank() || !s.friendlyName.isNullOrBlank()) "UPNP" else "SSDP"
+                    services.add(
+                        NetworkServiceEntity(
+                            sessionId = sessionId,
+                            deviceId = linkedId,
+                            timestamp = now,
+                            source = "SSDP",
+                            protocol = protocol,
+                            name = s.friendlyName ?: s.st ?: "Servicio SSDP",
+                            host = host,
+                            port = port,
+                            details = listOfNotNull(
+                                s.st?.let { "ST=$it" }, s.usn?.let { "USN=$it" }, s.server?.let { "SERVER=$it" },
+                                s.location?.let { "LOCATION=${QrAnalyzer.sanitizeUrl(it)}" }, s.manufacturer?.let { "Fabricante=$it" },
+                                s.modelName?.let { "Modelo=$it" }, s.deviceType?.let { "Tipo=$it" }
+                            ).joinToString("; "),
+                            confidence = "DETECTED"
+                        )
+                    )
+                }
+                mdns.forEach { m ->
+                    val host = m.addresses.firstOrNull() ?: m.host
+                    val linkedId = host?.let { deviceDao.findByIp(sessionId, it)?.id } ?: device?.let { d -> d.id.takeIf { d.localIp == host } }
+                    services.add(
+                        NetworkServiceEntity(
+                            sessionId = sessionId,
+                            deviceId = linkedId,
+                            timestamp = now,
+                            source = "MDNS",
+                            protocol = "MDNS",
+                            name = m.instance,
+                            host = host,
+                            port = m.port,
+                            details = "Tipo=${m.serviceType}; host=${m.host ?: "—"}; direcciones=${m.addresses.joinToString(", ").ifBlank { "—" }}; TXT=${m.txt ?: "—"}",
+                            confidence = "DETECTED"
+                        )
+                    )
+                }
+                onvif.forEach { o ->
+                    val host = o.sourceIp
+                    val linkedId = deviceDao.findByIp(sessionId, host)?.id ?: device?.let { d -> d.id.takeIf { d.localIp == host } }
+                    val xaddr = o.xaddrs.firstOrNull()
+                    val port = xaddr?.let { runCatching { URL(it).port }.getOrNull() }?.takeIf { it > 0 } ?: 80
+                    services.add(
+                        NetworkServiceEntity(
+                            sessionId = sessionId,
+                            deviceId = linkedId,
+                            timestamp = now,
+                            source = "ONVIF",
+                            protocol = "ONVIF",
+                            name = o.scopes?.take(120)?.ifBlank { null } ?: "Dispositivo ONVIF",
+                            host = host,
+                            port = port,
+                            details = "XAddr=${xaddr?.let { QrAnalyzer.sanitizeUrl(it) } ?: "—"}; Types=${o.types ?: "—"}; Scopes=${o.scopes?.take(260) ?: "—"}",
+                            confidence = "DETECTED"
+                        )
+                    )
+                }
+
+                var mqttStatus = "NOT_TESTED"
+                var mqttDetail = "No hay dispositivo seleccionado con IP local."
+                var wsStatus = "NOT_TESTED"
+                var wsDetail = "No hay dispositivo seleccionado con IP local."
+                val selectedIp = device?.localIp
+                if (selectedIp != null && LocalNetworkProvider.localGatewayMismatch(selectedIp, snapshot) == null) {
+                    val ip = selectedIp
+                    val mqttResults = listOf(1883, 8883).map { port -> port to MqttProbe.probe(ip, port, 1600) }
+                    mqttDetail = mqttResults.joinToString("; ") { (port, r) -> "$port: ${r.detail}" }
+                    val mqttConfirmed = mqttResults.firstOrNull { it.second.brokerConfirmed }
+                    mqttStatus = when {
+                        mqttConfirmed != null -> "CONFIRMED"
+                        mqttResults.any { it.second.responded } -> "INCONCLUSIVE"
+                        else -> "NOT_DETECTED"
+                    }
+                    if (mqttConfirmed != null) {
+                        services.add(
+                            NetworkServiceEntity(
+                                sessionId = sessionId, deviceId = device.id, timestamp = now, source = "MQTT", protocol = "MQTT",
+                                name = "Broker MQTT", host = ip, port = mqttConfirmed.first, details = mqttConfirmed.second.detail, confidence = "CONFIRMED"
+                            )
+                        )
+                    }
+                    val openTcp = portDao.listByDevice(device.id).filter { it.transport == "TCP" && it.state == "OPEN" }.map { it.port }.toSet()
+                    val wsPorts = (openTcp.filter { it !in HTTPS_PORTS }.ifEmpty { setOf(80, 8080, 8000, 8899, 5000, 5001) }).take(6).sorted()
+                    val wsAttempts = mutableListOf<String>()
+                    var wsConfirmed: Pair<Int, WebSocketProbeResult>? = null
+                    var wsInconclusive = false
+                    outer@ for (port in wsPorts) {
+                        for (path in listOf("/", "/ws")) {
+                            val r = WebSocketProbe.probe(ip, port, path, 1400)
+                            wsAttempts.add("$port$path: ${r.detail}")
+                            if (r.upgraded) { wsConfirmed = port to r; break@outer }
+                            if (r.responded && (r.statusCode == 400 || r.statusCode == 426 || r.detail.contains("WebSocket", true) && r.statusCode != 404)) wsInconclusive = true
+                        }
+                    }
+                    wsStatus = when {
+                        wsConfirmed != null -> "CONFIRMED"
+                        wsInconclusive -> "INCONCLUSIVE"
+                        wsPorts.isEmpty() -> "NOT_TESTED"
+                        else -> "NOT_DETECTED"
+                    }
+                    wsDetail = wsAttempts.joinToString("; ").take(700)
+                    if (wsConfirmed != null) {
+                        services.add(
+                            NetworkServiceEntity(
+                                sessionId = sessionId, deviceId = device.id, timestamp = now, source = "WEBSOCKET", protocol = "WEBSOCKET",
+                                name = "WebSocket", host = ip, port = wsConfirmed.first, details = wsConfirmed.second.detail, confidence = "CONFIRMED"
+                            )
+                        )
+                    }
+                    findingDao.deleteByProtocol(device.id, "MQTT")
+                    findingDao.deleteByProtocol(device.id, "WEBSOCKET")
+                    findingDao.insertAll(
+                        listOf(
+                            FindingEntity(
+                                sessionId = sessionId, deviceId = device.id, protocol = "MQTT",
+                                status = when (mqttStatus) { "CONFIRMED" -> "CONFIRMED"; "INCONCLUSIVE" -> "INCONCLUSIVE"; else -> "NOT_DETECTED" },
+                                endpoint = mqttConfirmed?.let { "mqtt://$ip:${it.first}" },
+                                detail = "Sondeo MQTT CONNECT/CONNACK sin credenciales: $mqttDetail",
+                                evidence = mqttDetail.take(300), authRequired = null, timestamp = now
+                            ),
+                            FindingEntity(
+                                sessionId = sessionId, deviceId = device.id, protocol = "WEBSOCKET",
+                                status = when (wsStatus) { "CONFIRMED" -> "CONFIRMED"; "INCONCLUSIVE" -> "INCONCLUSIVE"; "NOT_DETECTED" -> "NOT_DETECTED"; else -> "NOT_TESTED" },
+                                endpoint = wsConfirmed?.let { "ws://$ip:${it.first}/" },
+                                detail = "Handshake WebSocket en puertos HTTP abiertos: $wsDetail",
+                                evidence = wsDetail.take(300), authRequired = null, timestamp = now
+                            )
+                        )
+                    )
+                }
+                if (services.isNotEmpty()) networkServiceDao.insertAll(services)
+                observationDao.insert(
+                    ObservationEntity(
+                        sessionId = sessionId,
+                        deviceId = device?.id,
+                        timestamp = now,
+                        category = "RED_AVANZADA",
+                        message = "Descubrimiento avanzado: SSDP/UPnP=${ssdp.size}, mDNS=${mdns.size}, ONVIF=${onvif.size}, MQTT=$mqttStatus, WebSocket=$wsStatus. Servicios guardados: ${services.size}.",
+                        confidence = ConfidenceLevel.CONFIRMED.name
+                    )
+                )
+                services.size
+            }
+        }
+    }
+
+    suspend fun analyzeVideo(
+        sessionId: Long,
+        deviceId: Long,
+        credentials: OnvifCredentials? = null,
+        onProgress: (AnalysisProgress) -> Unit = {}
+    ): Result<Unit> = analysisMutex.withLock {
+        runCatching {
+            withContext(Dispatchers.IO) {
+                val device = deviceDao.getById(deviceId) ?: error("El dispositivo no existe.")
+                val ip = device.localIp ?: error("El dispositivo no tiene IP local. Edítalo o analiza primero su red.")
+                val snapshot = LocalNetworkProvider.snapshot(context)
+                if (!snapshot.isValid) error(snapshot.error ?: "No se pudo determinar la red local.")
+                LocalNetworkProvider.localGatewayMismatch(ip, snapshot)?.let { error(it) }
+                val now = System.currentTimeMillis()
+                onProgress(AnalysisProgress("Comprobando puertos para vídeo…", 0.08f))
+                var ports = portDao.listByDevice(deviceId)
+                if (ports.isEmpty()) {
+                    val timeout = settings.tcpTimeoutMs.value
+                    val list = settings.currentPorts().ifEmpty { PortListParser.DEFAULT_TCP_PORTS }
+                    val outcomes = PortScanner.scanTcp(ip, list, timeout, concurrency = 24)
+                    portDao.deleteForDevice(deviceId)
+                    portDao.insertAll(
+                        outcomes.map {
+                            PortResultEntity(
+                                sessionId = sessionId, deviceId = deviceId, host = ip, port = it.port, transport = "TCP",
+                                state = it.state.name, responseTimeMs = it.responseTimeMs, detail = it.detail, timestamp = now
+                            )
+                        }
+                    )
+                    ports = portDao.listByDevice(deviceId)
+                }
+                val openTcp = ports.filter { it.transport == "TCP" && it.state == "OPEN" }.map { it.port }.toSet()
+
+                onProgress(AnalysisProgress("RTSP y SDP…", 0.25f))
+                var rtsp: RtspProbeResult? = null
+                var describe: RtspProbeResult? = null
+                var rtspPort: Int? = null
+                val rtspAttempts = mutableListOf<String>()
+                for (port in openTcp.filter { it in RTSP_PORTS }.sorted()) {
+                    val options = RtspProbe.probe(ip, port, "OPTIONS", timeoutMs = 1600)
+                    if (options.responded) {
+                        rtsp = options
+                        rtspPort = port
+                        if (options.statusCode == 200) describe = RtspProbe.probe(ip, port, "DESCRIBE", timeoutMs = 1900)
+                        break
+                    } else rtspAttempts.add("$port: ${options.error ?: "sin respuesta"}")
+                }
+                val sdp = describe ?: rtsp
+                val rtspStatus = when {
+                    rtsp == null -> "NOT_DETECTED"
+                    describe?.statusCode == 200 && describe.hasVideoMedia -> "CONFIRMED"
+                    describe?.authRequired == true || rtsp.authRequired -> "AUTH_REQUIRED"
+                    rtsp.statusCode == 200 -> "PROBABLE"
+                    else -> "PROBABLE"
+                }
+                val rtspUrl = rtspPort?.let { "rtsp://$ip:$it/" }
+                val rtspDetail = when {
+                    rtsp == null -> if (openTcp.any { it in RTSP_PORTS }) "Puertos RTSP abiertos sin respuesta RTSP: ${rtspAttempts.joinToString("; ")}" else "No hay puertos RTSP abiertos entre los analizados."
+                    else -> "OPTIONS: ${rtsp.statusLine}; DESCRIBE: ${describe?.statusLine ?: "no realizado"}; SDP vídeo=${describe?.hasVideoMedia == true}; códecs vídeo=${sdp?.videoCodecs.orEmpty().joinToString(", ").ifBlank { "no detectados"}}; audio=${sdp?.audioCodecs.orEmpty().joinToString(", ").ifBlank { "no detectado"}}; resolución=${sdp?.resolution ?: "no detectada"}."
+                }
+
+                onProgress(AnalysisProgress("ONVIF Media…", 0.45f))
+                var onvifStatus = "NOT_TESTED"
+                var onvifUri: String? = null
+                var onvifDetail = "No hay endpoint ONVIF confirmado; ejecuta primero el análisis de protocolos."
+                val onvifFinding = findingDao.listByDevice(deviceId).firstOrNull { it.protocol == "ONVIF" && it.status == "CONFIRMED" && it.endpoint?.startsWith("http") == true }
+                if (onvifFinding?.endpoint != null) {
+                    val media = try { OnvifProbe.queryMediaStream(onvifFinding.endpoint, credentials, 2600) } catch (e: Exception) {
+                        com.camprobe.diagnostic.scanner.OnvifMediaResult("INCONCLUSIVE", null, emptyList(), "Error consultando Media: ${e.message ?: "desconocido"}")
+                    }
+                    onvifStatus = media.status
+                    onvifUri = media.streamUri
+                    onvifDetail = media.detail + if (media.profiles.isNotEmpty()) " Perfiles: ${media.profiles.joinToString(", ")}" else ""
+                }
+
+                onProgress(AnalysisProgress("HLS, HTTP y WebRTC…", 0.62f))
+                val httpPorts = openTcp.filter { it !in HTTPS_PORTS }.sorted()
+                val httpResponses = mutableListOf<Pair<Int, HttpProbeResult>>()
+                for (port in httpPorts.take(8)) {
+                    val r = HttpProbe.probeHttp(ip, port, 1700)
+                    if (r.responded) httpResponses.add(port to r)
+                }
+                val hlsCandidates = mutableListOf<String>()
+                httpResponses.forEach { (port, r) ->
+                    r.hlsUrls.forEach { u ->
+                        val abs = if (u.startsWith("http://", true) || u.startsWith("https://", true)) u else "http://$ip:$port/${u.trimStart('/')}"
+                        hlsCandidates.add(abs)
+                    }
+                }
+                if (hlsCandidates.isEmpty()) {
+                    httpPorts.take(2).forEach { port ->
+                        listOf("/index.m3u8", "/hls/index.m3u8", "/live.m3u8").forEach { path -> hlsCandidates.add("http://$ip:$port$path") }
+                    }
+                }
+                var hlsResult: com.camprobe.diagnostic.scanner.HlsResult? = null
+                var hlsUrl: String? = null
+                for (candidate in hlsCandidates.distinct().take(8)) {
+                    val r = HlsProbe.probe(candidate, 2200)
+                    if (r.confirmed) { hlsResult = r; hlsUrl = candidate; break }
+                }
+                val hlsStatus = when {
+                    hlsResult?.confirmed == true -> "CONFIRMED"
+                    hlsCandidates.isEmpty() -> "NOT_TESTED"
+                    else -> "NOT_DETECTED"
+                }
+                val httpVideoConfirmed = httpResponses.any { (_, r) ->
+                    val ct = r.contentType.orEmpty()
+                    ct.startsWith("video/", true) || ct.startsWith("multipart/x-mixed-replace", true)
+                }
+                val httpVideoHint = httpResponses.any { it.second.videoHint }
+                val httpVideoStatus = when {
+                    httpVideoConfirmed -> "CONFIRMED"
+                    httpVideoHint -> "INCONCLUSIVE"
+                    httpResponses.isEmpty() -> "NOT_TESTED"
+                    else -> "NOT_DETECTED"
+                }
+                val webrtcHint = httpResponses.any { it.second.webrtcHint }
+                val webrtcStatus = if (webrtcHint) "INCONCLUSIVE" else "NOT_TESTED"
+                val webrtcDetail = if (webrtcHint) "La web menciona WebRTC/RTCPeerConnection, pero no se completó señalización ni se recibió vídeo WebRTC; se requiere captura de la app oficial." else "No se probó señalización WebRTC; se requiere captura autorizada de la app oficial."
+                val proprietary = findingDao.listByDevice(deviceId).firstOrNull { it.protocol == "PROPRIETARY" }
+                val p2pStatus = if (proprietary?.status == "INCONCLUSIVE") "INCONCLUSIVE" else "NOT_TESTED"
+                val p2pDetail = if (proprietary?.status == "INCONCLUSIVE") "Puertos propietarios abiertos (${proprietary.endpoint ?: "—"}); no se identifica protocolo P2P concreto." else "No identificado; se requiere captura de tráfico de la app oficial."
+
+                val videoConfirmed = hlsStatus == "CONFIRMED" || httpVideoStatus == "CONFIRMED" || onvifStatus == "CONFIRMED" || (rtspStatus == "CONFIRMED" && describe?.hasVideoMedia == true)
+                val verdict = when {
+                    videoConfirmed -> "LOCAL_VIDEO_CONFIRMED"
+                    rtspStatus == "AUTH_REQUIRED" || onvifStatus == "AUTH_REQUIRED" -> "AUTH_REQUIRED"
+                    rtspStatus == "PROBABLE" || httpVideoStatus == "INCONCLUSIVE" -> "LOCAL_VIDEO_PROBABLE"
+                    else -> "INDETERMINATE"
+                }
+                val detail = buildString {
+                    append("RTSP=$rtspStatus ($rtspDetail). ONVIF Media=$onvifStatus ($onvifDetail). HLS=$hlsStatus. HTTP vídeo=$httpVideoStatus. WebRTC=$webrtcStatus. P2P=$p2pStatus. ")
+                    append(if (verdict == "LOCAL_VIDEO_CONFIRMED") "Se confirmó al menos una fuente de vídeo local; no se descargó ni reprodujo el flujo completo en esta prueba." else "No se confirmó una fuente de vídeo local completa; no equivale a que no exista.")
+                }
+                videoDao.insert(
+                    VideoAnalysisEntity(
+                        sessionId = sessionId, deviceId = deviceId, timestamp = now,
+                        rtspStatus = rtspStatus, rtspUrl = rtspUrl,
+                        sdpVideoCodecs = sdp?.videoCodecs.orEmpty().joinToString(", "),
+                        sdpAudioCodecs = sdp?.audioCodecs.orEmpty().joinToString(", "),
+                        resolution = sdp?.resolution,
+                        onvifMediaStatus = onvifStatus,
+                        onvifStreamUri = onvifUri?.let { QrAnalyzer.sanitizeUrl(it) },
+                        hlsStatus = hlsStatus, hlsUrl = hlsUrl?.let { QrAnalyzer.sanitizeUrl(it) },
+                        hlsResolution = hlsResult?.resolution, hlsCodecs = hlsResult?.codecs,
+                        httpVideoStatus = httpVideoStatus, webrtcStatus = webrtcStatus, p2pStatus = p2pStatus,
+                        verdict = verdict, detail = detail
+                    )
+                )
+                val videoFindings = listOf(
+                    FindingEntity(sessionId = sessionId, deviceId = deviceId, protocol = "HLS", status = videoToFinding(hlsStatus), endpoint = hlsUrl?.let { QrAnalyzer.sanitizeUrl(it) }, detail = "HLS: " + (hlsResult?.let { "lista #EXTM3U confirmada; resolución=${it.resolution ?: "?"}; códecs=${it.codecs ?: "?"}; segmentos=${it.segments}; cifrado=${it.encrypted}; audio=${it.audio}" } ?: "sin lista HLS confirmada"), evidence = "GET de lista HLS", timestamp = now),
+                    FindingEntity(sessionId = sessionId, deviceId = deviceId, protocol = "ONVIF_MEDIA", status = videoToFinding(onvifStatus), endpoint = onvifUri?.let { QrAnalyzer.sanitizeUrl(it) }, detail = onvifDetail, evidence = "GetCapabilities/GetProfiles/GetStreamUri", timestamp = now),
+                    FindingEntity(sessionId = sessionId, deviceId = deviceId, protocol = "HTTP_VIDEO", status = videoToFinding(httpVideoStatus), endpoint = httpResponses.firstOrNull()?.let { "http://$ip:${it.first}/" }, detail = "Content-Type de vídeo: ${httpResponses.mapNotNull { it.second.contentType }.joinToString(", ").ifBlank { "no detectado" }}; etiqueta <video>: $httpVideoHint", evidence = "Inspección de cabeceras/HTML HTTP", timestamp = now),
+                    FindingEntity(sessionId = sessionId, deviceId = deviceId, protocol = "WEBRTC", status = videoToFinding(webrtcStatus), detail = webrtcDetail, evidence = "Indicios en HTML/HTTP; sin señalización WebRTC completada", timestamp = now),
+                    FindingEntity(sessionId = sessionId, deviceId = deviceId, protocol = "P2P", status = videoToFinding(p2pStatus), detail = p2pDetail, evidence = "Puertos propietarios abiertos; sin captura de tráfico", timestamp = now),
+                    FindingEntity(sessionId = sessionId, deviceId = deviceId, protocol = "RTP", status = if (rtspStatus == "CONFIRMED" && describe?.hasVideoMedia == true) "PROBABLE" else "NOT_TESTED", endpoint = rtspUrl, detail = "RTP/RTCP se deduce del SDP RTSP (vídeo=${describe?.hasVideoMedia == true}, códecs=${sdp?.videoCodecs.orEmpty().joinToString(", ").ifBlank { "?" }}); no se recibió ni analizó un flujo RTP.", evidence = "SDP de DESCRIBE", timestamp = now)
+                )
+                listOf("HLS", "ONVIF_MEDIA", "HTTP_VIDEO", "WEBRTC", "P2P", "RTP").forEach { findingDao.deleteByProtocol(deviceId, it) }
+                findingDao.insertAll(videoFindings)
+                observationDao.insert(
+                    ObservationEntity(
+                        sessionId = sessionId, deviceId = deviceId, timestamp = now, category = "VÍDEO",
+                        message = "Análisis de vídeo: veredicto=$verdict. RTSP=$rtspStatus, ONVIF Media=$onvifStatus, HLS=$hlsStatus, HTTP vídeo=$httpVideoStatus, WebRTC=$webrtcStatus, P2P=$p2pStatus.",
+                        confidence = if (verdict == "LOCAL_VIDEO_CONFIRMED") ConfidenceLevel.CONFIRMED.name else ConfidenceLevel.INCONCLUSIVE.name
+                    )
+                )
+                onProgress(AnalysisProgress("Análisis de vídeo completado", 1.0f))
+            }
+        }
+    }
+
+    private fun videoToFinding(status: String): String = when (status) {
+        "CONFIRMED" -> "CONFIRMED"
+        "PROBABLE" -> "PROBABLE"
+        "AUTH_REQUIRED" -> "INCONCLUSIVE"
+        "INCONCLUSIVE", "INDETERMINATE" -> "INCONCLUSIVE"
+        "NOT_DETECTED" -> "NOT_DETECTED"
+        else -> "NOT_TESTED"
+    }
+
+    suspend fun runConnectivityScenario(
+        sessionId: Long,
+        deviceId: Long,
+        scenario: ConnectivityScenario,
+        note: String
+    ): Result<Long> = runCatching {
+        withContext(Dispatchers.IO) {
+            val device = deviceDao.getById(deviceId) ?: error("El dispositivo no existe.")
+            val ip = device.localIp ?: error("El dispositivo no tiene IP local.")
+            val now = System.currentTimeMillis()
+            val snapshot = LocalNetworkProvider.snapshot(context)
+            val internet = CloudProbe.isInternetValidated(context)
+            var cameraDetected = false
+            var servicesSummary = ""
+            var rtspResponded = false
+            var videoAvailability = "NOT_VERIFIED"
+            var internetDependency = "UNKNOWN"
+            var errors = ""
+            if (scenario == ConnectivityScenario.C || !snapshot.wifiConnected || snapshot.phoneIp == null) {
+                errors = snapshot.error ?: "El teléfono no está conectado a una red Wi-Fi/Ethernet local (p. ej. datos móviles). No se pueden comprobar servicios locales."
+                internetDependency = if (scenario == ConnectivityScenario.C) "NOT_APPLICABLE_PHONE_NOT_LOCAL" else "UNKNOWN"
+            } else {
+                val mismatch = LocalNetworkProvider.localGatewayMismatch(ip, snapshot)
+                if (mismatch != null) {
+                    errors = mismatch
+                } else {
+                    val capture = CloudProbe.capture(context, snapshot, ip, "", settings.currentPorts(), settings.tcpTimeoutMs.value)
+                    servicesSummary = capture.summary
+                    rtspResponded = capture.rtspResponded
+                    cameraDetected = capture.rtspResponded || capture.localServices.any { it.state == "OPEN" }
+                    val rtspFinding = findingDao.listByDevice(deviceId).firstOrNull { it.protocol == "RTSP" }
+                    val video = videoDao.latestByDevice(deviceId)
+                    videoAvailability = when {
+                        capture.rtspResponded && rtspFinding?.status == "CONFIRMED" -> "CONFIRMED_LOCAL"
+                        video?.verdict == "LOCAL_VIDEO_CONFIRMED" && capture.rtspResponded -> "CONFIRMED_LOCAL"
+                        video?.verdict == "LOCAL_VIDEO_CONFIRMED" -> "ANALYSIS_CONFIRMED_NOT_RETESTED"
+                        cameraDetected -> "DEVICE_REACHABLE_VIDEO_NOT_VERIFIED"
+                        else -> "NOT_VERIFIED"
+                    }
+                    internetDependency = when {
+                        scenario == ConnectivityScenario.B && videoAvailability == "CONFIRMED_LOCAL" -> "LOCAL_PATH_RESPONDS_WITHOUT_INTERNET_DECLARED"
+                        scenario == ConnectivityScenario.B -> "INCONCLUSIVE_REQUIRES_CAPTURE"
+                        else -> "REQUIRES_EXTERNAL_CAPTURE"
+                    }
+                }
+            }
+            val id = connectivityDao.insert(
+                ConnectivityScenarioEntity(
+                    sessionId = sessionId, deviceId = deviceId, scenario = scenario.code, capturedAt = now,
+                    cameraDetected = cameraDetected, cameraIp = ip, phoneWifi = snapshot.wifiConnected,
+                    internetAvailable = internet, servicesSummary = servicesSummary, rtspResponded = rtspResponded,
+                    videoAvailability = videoAvailability, internetDependency = internetDependency,
+                    errors = errors, note = note.trim()
+                )
+            )
+            observationDao.insert(
+                ObservationEntity(
+                    sessionId = sessionId, deviceId = deviceId, timestamp = now, category = "CONECTIVIDAD",
+                    message = "Escenario ${scenario.code}: cámara detectada=${if (cameraDetected) "sí" else "no"}, vídeo=$videoAvailability, internet=${if (internet) "sí" else "no"}, dependencia=$internetDependency. ${errors.take(180)}",
+                    confidence = ConfidenceLevel.INCONCLUSIVE.name
+                )
+            )
+            id
+        }
+    }
+
+    suspend fun compareDevices(sessionId: Long, deviceAId: Long, deviceBId: Long): Result<ComparisonEntity> = runCatching {
+        withContext(Dispatchers.IO) {
+            val a = deviceDao.getById(deviceAId) ?: error("El dispositivo A no existe.")
+            val b = deviceDao.getById(deviceBId) ?: error("El dispositivo B no existe.")
+            val result = DeviceComparator.compare(
+                a = a, b = b,
+                qrA = qrDao.listByDevice(a.id), qrB = qrDao.listByDevice(b.id),
+                gattA = gattDao.listByDevice(a.id), gattB = gattDao.listByDevice(b.id),
+                findingsA = findingDao.listByDevice(a.id), findingsB = findingDao.listByDevice(b.id),
+                openPortsA = portDao.listByDevice(a.id).filter { it.transport == "TCP" && it.state == "OPEN" }.map { it.port }.toSet(),
+                openPortsB = portDao.listByDevice(b.id).filter { it.transport == "TCP" && it.state == "OPEN" }.map { it.port }.toSet()
+            )
+            val entity = ComparisonEntity(
+                sessionId = sessionId, deviceAId = a.id, deviceBId = b.id, timestamp = System.currentTimeMillis(),
+                score = result.score, verdict = result.verdict, signalsJson = result.signalsJson, details = result.summary
+            )
+            val id = comparisonDao.insert(entity)
+            observationDao.insert(
+                ObservationEntity(
+                    sessionId = sessionId, deviceId = a.id, timestamp = System.currentTimeMillis(), category = "COMPARACIÓN",
+                    message = "Comparación ${a.friendlyName} vs ${b.friendlyName}: ${result.verdictLabel} (${result.score}/100). ${result.summary}",
+                    confidence = if (result.verdict == "SAME_FAMILY_PROBABLE") ConfidenceLevel.PROBABLE.name else ConfidenceLevel.INCONCLUSIVE.name
+                )
+            )
+            entity.copy(id = id)
+        }
+    }
+
     suspend fun buildReport(sessionId: Long, deviceId: Long?): Result<DiagnosticReport> = runCatching {
         withContext(Dispatchers.IO) {
             val session = sessionDao.getById(sessionId) ?: error("La sesión no existe.")
@@ -901,6 +1506,13 @@ class CamProbeRepository(
                 gatt = db.gattDao().listBySession(sessionId),
                 snapshots = cloudDao.listBySession(sessionId),
                 observations = observationDao.listBySession(sessionId),
+                qr = qrDao.listBySession(sessionId),
+                wifi = wifiDao.listBySession(sessionId),
+                services = networkServiceDao.listBySession(sessionId),
+                videos = videoDao.listBySession(sessionId),
+                connectivity = connectivityDao.listBySession(sessionId),
+                comparisons = comparisonDao.listBySession(sessionId),
+                allDevices = deviceDao.listAll(),
                 version = BuildConfig.VERSION_NAME
             )
         }
@@ -983,6 +1595,13 @@ private object DiagnosticReportBuilderAdapter {
         gatt: List<GattRecordEntity>,
         snapshots: List<CloudSnapshotEntity>,
         observations: List<ObservationEntity>,
+        qr: List<QrAnalysisEntity>,
+        wifi: List<WifiSnapshotEntity>,
+        services: List<NetworkServiceEntity>,
+        videos: List<VideoAnalysisEntity>,
+        connectivity: List<ConnectivityScenarioEntity>,
+        comparisons: List<ComparisonEntity>,
+        allDevices: List<DeviceEntity>,
         version: String
     ): DiagnosticReport = ReportBuilder.build(
         session = session,
@@ -993,6 +1612,13 @@ private object DiagnosticReportBuilderAdapter {
         gatt = gatt,
         snapshots = snapshots,
         observations = observations,
-        appVersion = version
+        appVersion = version,
+        qr = qr,
+        wifi = wifi,
+        services = services,
+        videos = videos,
+        connectivity = connectivity,
+        comparisons = comparisons,
+        allDevices = allDevices
     )
 }

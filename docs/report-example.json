@@ -1,0 +1,69 @@
+{
+  "_note": "EJEMPLO ILUSTRATIVO con valores ficticios; no corresponde a una cámara real. El informe real solo usa datos observados.",
+  "application": "CamProbe",
+  "application_version": "2.0.0-debug",
+  "generated_at": "2026-12-28 12:00:00",
+  "session": { "id": 1, "name": "Sesión 1", "started_at": "2026-12-28 11:50:00", "status": "active" },
+  "device": {
+    "name": "Dispositivo 192.168.1.50",
+    "type": "ip_camera",
+    "ip_address": "192.168.1.50",
+    "mac_address": "AA:BB:CC:DD:EE:FF",
+    "manufacturer": "FabricanteEjemplo",
+    "model": "ModeloEjemplo",
+    "firmware": "1.0.0-ejemplo",
+    "chipset": null,
+    "bluetooth_identifier": "AA:BB:CC:DD:EE:FF",
+    "authentication_status": "RTSP: requiere Basic",
+    "confidence": "probable",
+    "confidence_label": "Probable",
+    "confidence_score": 50,
+    "diagnostic_confidence": "medium",
+    "evidence": ["RTSP confirmado: OPTIONS 200 OK", "ONVIF confirmado: WS-Discovery ProbeMatch"],
+    "notes": "Datos de ejemplo",
+    "discovery_timestamp": "2026-12-28 11:51:00",
+    "last_seen": "2026-12-28 11:59:00",
+    "source": "network"
+  },
+  "bluetooth": { "discovered": true, "bluetooth_identifier": "AA:BB:CC:DD:EE:FF", "bluetooth_name": "CAM_EJEMPLO", "rssi": -62, "rssi_label": "-62 dBm (cerca)", "services": [] },
+  "network": { "discovered": true, "ip_address": "192.168.1.50", "subnet": "192.168.1.0/24", "wifi_ssid": "MiWiFi", "open_ports": [80, 554], "ports": [] },
+  "protocols": {
+    "rtsp": "confirmed", "onvif": "confirmed", "http": "confirmed", "https": "not_detected",
+    "proprietary": "inconclusive", "hls": "not_detected", "onvif_media": "confirmed",
+    "http_video": "not_detected", "rtp": "probable", "webrtc": "not_tested", "p2p": "inconclusive",
+    "mqtt": "not_detected", "websocket": "not_detected", "ssdp": "not_tested", "mdns": "not_tested",
+    "details": [
+      { "protocol": "rtsp", "status": "confirmed", "status_label": "Confirmado", "endpoint": "rtsp://192.168.1.50:554/", "method": "OPTIONS/DESCRIBE RTSP", "source": "CamProbe/RTSP", "timestamp": "2026-12-28 11:59:00" }
+    ]
+  },
+  "video_analysis": {
+    "timestamp": "2026-12-28 11:59:00", "rtsp_status": "CONFIRMED", "rtsp_url": "rtsp://192.168.1.50:554/",
+    "sdp_video_codecs": "H264", "sdp_audio_codecs": "PCMA", "resolution": "1920-1080",
+    "onvif_media_status": "CONFIRMED", "onvif_stream_uri": "rtsp://192.168.1.50:554/live",
+    "hls_status": "NOT_DETECTED", "http_video_status": "NOT_DETECTED", "webrtc_status": "NOT_TESTED", "p2p_status": "INCONCLUSIVE",
+    "verdict": "LOCAL_VIDEO_CONFIRMED", "detail": "Ejemplo ilustrativo: RTSP y ONVIF Media confirmados; no se descargó el flujo completo."
+  },
+  "qr_analyses": [
+    { "timestamp": "2026-12-28 11:52:00", "format": "json", "raw_redacted": "device_id=EQP-EJEMPLO; model=ModeloEjemplo; password=***REDACTADO***", "identifiers": ["EQP-EJEMPLO"], "model": "ModeloEjemplo", "manufacturer": "FabricanteEjemplo", "confidence": "HIGH", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+  ],
+  "cloud_dependency": { "status": "inconclusive_requires_capture", "status_label": "Inconcluso: requiere captura externa", "snapshots": [] },
+  "connectivity_tests": [
+    { "scenario": "B", "label": "B. Cámara en Wi-Fi, teléfono en la misma red, internet desactivado", "captured_at": "2026-12-28 11:58:00", "camera_detected": true, "camera_ip": "192.168.1.50", "phone_wifi": true, "internet_available": false, "services_summary": "RTSP local respondió: sí", "rtsp_responded": true, "video_availability": "CONFIRMED_LOCAL", "internet_dependency": "LOCAL_PATH_RESPONDS_WITHOUT_INTERNET_DECLARED", "errors": null, "note": "Escenario declarado por el usuario" }
+  ],
+  "comparisons": [],
+  "assessment": {
+    "local_video_direct_possible": "Sí: el análisis de vídeo confirmó una fuente local.",
+    "rtsp_available": "Sí, confirmado en rtsp://192.168.1.50:554/",
+    "onvif_available": "Sí, confirmado",
+    "proprietary_p2p_possible": "Posible servicio propietario/inconcluso; no se identifica P2P.",
+    "cloud_auth_required": "No determinado con este diagnóstico; requiere captura DNS/TCP externa.",
+    "can_work_without_internet": "Ruta local probable según escenario declarado; falta captura externa.",
+    "independent_android_integration_feasible": "Sí para integración local con RTSP/ONVIF; requiere pruebas de códecs y control.",
+    "firmware_modification_needed": "Evitable si RTSP/ONVIF cubren el caso; no se modificó firmware.",
+    "additional_analysis_required": ["Captura Wireshark/router", "Probar reproducción local con VLC/FFmpeg"],
+    "summary": "Ejemplo ilustrativo de resumen."
+  },
+  "observations": [],
+  "confidence": "high",
+  "limitations": ["Android no permite captura pasiva del tráfico de otros dispositivos."]
+}

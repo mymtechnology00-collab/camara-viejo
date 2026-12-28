@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.camprobe.diagnostic.data.local.DeviceEntity
 import com.camprobe.diagnostic.domain.model.FindingStatus
+import com.camprobe.diagnostic.report.ExportPayload
 import com.camprobe.diagnostic.report.ReportExporter
 import com.camprobe.diagnostic.ui.CamProbeViewModel
 import com.camprobe.diagnostic.ui.components.DropdownSelector
@@ -98,7 +99,14 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
     }
     val reportDevice = devices.firstOrNull { it.id == reportDeviceId }
 
-    fun deliverExport(uri: Uri?, asHtml: Boolean) {
+    fun payloadFor(format: String, report: com.camprobe.diagnostic.report.DiagnosticReport): ExportPayload = when (format) {
+        "html" -> ReportExporter.htmlPayload(report)
+        "txt" -> ReportExporter.txtPayload(report)
+        "pdf" -> ReportExporter.pdfPayload(report)
+        else -> ReportExporter.jsonPayload(report)
+    }
+
+    fun deliverExport(uri: Uri?, format: String) {
         val pendingSid = pendingSessionId
         val pendingDev = pendingDeviceId.takeIf { it >= 0L }
         pendingSessionId = -1L
@@ -107,10 +115,10 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
             scope.launch {
                 val result = vm.buildReport(pendingSid, pendingDev)
                 result.onSuccess { report ->
-                    val payload = if (asHtml) ReportExporter.htmlPayload(report) else ReportExporter.jsonPayload(report)
+                    val payload = payloadFor(format, report)
                     try {
-                        ReportExporter.writeToUri(context, uri, payload.content)
-                        vm.postMessage(if (asHtml) "Informe HTML guardado en el destino elegido." else "Informe JSON guardado en el destino elegido.")
+                        ReportExporter.writeToUri(context, uri, payload)
+                        vm.postMessage("Informe ${format.uppercase()} guardado en el destino elegido.")
                     } catch (e: Exception) {
                         vm.postMessage("No se pudo guardar el informe: ${e.message ?: "error"}")
                     }
@@ -121,14 +129,12 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
         }
     }
 
-    val jsonSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ReportExporter.MIME_JSON)) { uri ->
-        deliverExport(uri, false)
-    }
-    val htmlSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ReportExporter.MIME_HTML)) { uri ->
-        deliverExport(uri, true)
-    }
+    val jsonSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ReportExporter.MIME_JSON)) { uri -> deliverExport(uri, "json") }
+    val htmlSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ReportExporter.MIME_HTML)) { uri -> deliverExport(uri, "html") }
+    val txtSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ReportExporter.MIME_TXT)) { uri -> deliverExport(uri, "txt") }
+    val pdfSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ReportExporter.MIME_PDF)) { uri -> deliverExport(uri, "pdf") }
 
-    val exportReport: (Boolean) -> Unit = { asHtml ->
+    val exportReport: (String) -> Unit = { format ->
         if (sid <= 0L || working) {
             vm.postMessage("Selecciona una sesión con datos.")
         } else {
@@ -136,10 +142,15 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
                 working = true
                 val result = vm.buildReport(sid, reportDeviceId)
                 result.onSuccess { report ->
-                    val payload = if (asHtml) ReportExporter.htmlPayload(report) else ReportExporter.jsonPayload(report)
+                    val payload = payloadFor(format, report)
                     pendingSessionId = sid
                     pendingDeviceId = reportDeviceId ?: -1L
-                    if (asHtml) htmlSaver.launch(payload.filename) else jsonSaver.launch(payload.filename)
+                    when (format) {
+                        "html" -> htmlSaver.launch(payload.filename)
+                        "txt" -> txtSaver.launch(payload.filename)
+                        "pdf" -> pdfSaver.launch(payload.filename)
+                        else -> jsonSaver.launch(payload.filename)
+                    }
                 }.onFailure { e ->
                     vm.postMessage("No se pudo generar el informe: ${e.message ?: "error"}")
                 }
@@ -256,7 +267,7 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
         item {
             SectionCard(title = "Exportar y compartir", icon = Icons.Default.Download) {
                 Text(
-                    "El informe JSON contiene todos los campos estructurados y el HTML es una versión legible para imprimir o guardar como PDF. Se genera localmente; nada se sube automáticamente.",
+                    "El informe JSON contiene todos los campos estructurados; TXT es texto plano; HTML es legible e imprimible; PDF se genera localmente con PdfDocument. Nada se sube automáticamente.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -266,12 +277,13 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
                     Spacer(Modifier.height(8.dp))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(onClick = { exportReport(false) }, enabled = sid > 0L && !working, modifier = Modifier.weight(1f)) {
-                        Text("Exportar JSON")
-                    }
-                    Button(onClick = { exportReport(true) }, enabled = sid > 0L && !working, modifier = Modifier.weight(1f)) {
-                        Text("Exportar HTML")
-                    }
+                    Button(onClick = { exportReport("json") }, enabled = sid > 0L && !working, modifier = Modifier.weight(1f)) { Text("JSON") }
+                    Button(onClick = { exportReport("txt") }, enabled = sid > 0L && !working, modifier = Modifier.weight(1f)) { Text("TXT") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { exportReport("html") }, enabled = sid > 0L && !working, modifier = Modifier.weight(1f)) { Text("HTML") }
+                    Button(onClick = { exportReport("pdf") }, enabled = sid > 0L && !working, modifier = Modifier.weight(1f)) { Text("PDF") }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -288,7 +300,7 @@ fun ReportsScreen(vm: CamProbeViewModel, initialSessionId: Long) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "El HTML incluye estilos de impresión: ábrelo en un navegador y elige Imprimir → Guardar como PDF si necesitas PDF.",
+                    "También puedes elegir Compartir para enviar el JSON o el HTML a otra aplicación.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

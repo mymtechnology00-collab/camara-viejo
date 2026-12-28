@@ -48,6 +48,12 @@ interface DeviceDao {
     @Query("SELECT * FROM devices WHERE sessionId = :sessionId ORDER BY confidenceScore DESC, lastSeen DESC")
     suspend fun listBySession(sessionId: Long): List<DeviceEntity>
 
+    @Query("SELECT * FROM devices ORDER BY lastSeen DESC")
+    suspend fun listAll(): List<DeviceEntity>
+
+    @Query("SELECT * FROM devices ORDER BY lastSeen DESC")
+    fun observeAll(): Flow<List<DeviceEntity>>
+
     @Query("SELECT * FROM devices WHERE id = :id")
     suspend fun getById(id: Long): DeviceEntity?
 
@@ -125,6 +131,9 @@ interface FindingDao {
 
     @Query("DELETE FROM findings WHERE deviceId = :deviceId")
     suspend fun deleteForDevice(deviceId: Long)
+
+    @Query("DELETE FROM findings WHERE deviceId = :deviceId AND protocol = :protocol")
+    suspend fun deleteByProtocol(deviceId: Long, protocol: String)
 }
 
 @Dao
@@ -203,4 +212,122 @@ interface MaintenanceDao {
 
     @Query("DELETE FROM observations")
     suspend fun deleteObservations()
+}
+
+
+@Dao
+interface QrDao {
+    @Insert
+    suspend fun insert(analysis: QrAnalysisEntity): Long
+
+    @Query("SELECT * FROM qr_analyses WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    fun observeBySession(sessionId: Long): Flow<List<QrAnalysisEntity>>
+
+    @Query("SELECT * FROM qr_analyses WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    suspend fun listBySession(sessionId: Long): List<QrAnalysisEntity>
+
+    @Query("SELECT * FROM qr_analyses WHERE deviceId = :deviceId ORDER BY timestamp DESC")
+    suspend fun listByDevice(deviceId: Long): List<QrAnalysisEntity>
+}
+
+@Dao
+interface WifiDao {
+    @Insert
+    suspend fun insert(snapshot: WifiSnapshotEntity): Long
+
+    @Query("SELECT * FROM wifi_snapshots WHERE sessionId = :sessionId ORDER BY capturedAt DESC")
+    fun observeBySession(sessionId: Long): Flow<List<WifiSnapshotEntity>>
+
+    @Query("SELECT * FROM wifi_snapshots WHERE sessionId = :sessionId ORDER BY capturedAt DESC")
+    suspend fun listBySession(sessionId: Long): List<WifiSnapshotEntity>
+
+    @Query("SELECT * FROM wifi_snapshots WHERE deviceId = :deviceId ORDER BY capturedAt DESC")
+    suspend fun listByDevice(deviceId: Long): List<WifiSnapshotEntity>
+}
+
+@Dao
+interface NetworkServiceDao {
+    @Insert
+    suspend fun insert(service: NetworkServiceEntity): Long
+
+    @Insert
+    suspend fun insertAll(services: List<NetworkServiceEntity>)
+
+    @Query("SELECT * FROM network_services WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    fun observeBySession(sessionId: Long): Flow<List<NetworkServiceEntity>>
+
+    @Query("SELECT * FROM network_services WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    suspend fun listBySession(sessionId: Long): List<NetworkServiceEntity>
+
+    @Query("SELECT * FROM network_services WHERE deviceId = :deviceId ORDER BY timestamp DESC")
+    suspend fun listByDevice(deviceId: Long): List<NetworkServiceEntity>
+
+    @Query("DELETE FROM network_services WHERE sessionId = :sessionId AND source = :source")
+    suspend fun deleteBySource(sessionId: Long, source: String)
+}
+
+@Dao
+interface GattEventDao {
+    @Insert
+    suspend fun insert(event: GattEventEntity): Long
+
+    @Insert
+    suspend fun insertAll(events: List<GattEventEntity>)
+
+    @Query("SELECT * FROM gatt_events WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    fun observeBySession(sessionId: Long): Flow<List<GattEventEntity>>
+
+    @Query("SELECT * FROM gatt_events WHERE sessionId = :sessionId ORDER BY timestamp ASC")
+    suspend fun listBySession(sessionId: Long): List<GattEventEntity>
+
+    @Query("SELECT * FROM gatt_events WHERE deviceId = :deviceId ORDER BY timestamp ASC")
+    suspend fun listByDevice(deviceId: Long): List<GattEventEntity>
+
+    @Query("SELECT * FROM gatt_events WHERE address = :address ORDER BY timestamp ASC")
+    suspend fun listByAddress(address: String): List<GattEventEntity>
+}
+
+@Dao
+interface ConnectivityDao {
+    @Insert
+    suspend fun insert(scenario: ConnectivityScenarioEntity): Long
+
+    @Query("SELECT * FROM connectivity_scenarios WHERE sessionId = :sessionId ORDER BY capturedAt DESC")
+    fun observeBySession(sessionId: Long): Flow<List<ConnectivityScenarioEntity>>
+
+    @Query("SELECT * FROM connectivity_scenarios WHERE sessionId = :sessionId ORDER BY capturedAt DESC")
+    suspend fun listBySession(sessionId: Long): List<ConnectivityScenarioEntity>
+
+    @Query("SELECT * FROM connectivity_scenarios WHERE deviceId = :deviceId ORDER BY capturedAt DESC")
+    suspend fun listByDevice(deviceId: Long): List<ConnectivityScenarioEntity>
+}
+
+@Dao
+interface VideoDao {
+    @Insert
+    suspend fun insert(analysis: VideoAnalysisEntity): Long
+
+    @Query("SELECT * FROM video_analyses WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    fun observeBySession(sessionId: Long): Flow<List<VideoAnalysisEntity>>
+
+    @Query("SELECT * FROM video_analyses WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    suspend fun listBySession(sessionId: Long): List<VideoAnalysisEntity>
+
+    @Query("SELECT * FROM video_analyses WHERE deviceId = :deviceId ORDER BY timestamp DESC LIMIT 1")
+    suspend fun latestByDevice(deviceId: Long): VideoAnalysisEntity?
+
+    @Query("SELECT * FROM video_analyses WHERE deviceId = :deviceId ORDER BY timestamp DESC")
+    suspend fun listByDevice(deviceId: Long): List<VideoAnalysisEntity>
+}
+
+@Dao
+interface ComparisonDao {
+    @Insert
+    suspend fun insert(comparison: ComparisonEntity): Long
+
+    @Query("SELECT * FROM comparisons WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    fun observeBySession(sessionId: Long): Flow<List<ComparisonEntity>>
+
+    @Query("SELECT * FROM comparisons WHERE sessionId = :sessionId ORDER BY timestamp DESC")
+    suspend fun listBySession(sessionId: Long): List<ComparisonEntity>
 }

@@ -44,6 +44,15 @@ class OnvifProbeTest {
         assertEquals("HW-1", info.hardwareId)
     }
 
+    @Test fun parsesMediaXaddrProfilesAndStreamUri() {
+        val caps = """<tds:GetCapabilitiesResponse xmlns:tds="http://www.onvif.org/ver10/device/wsdl"><tds:Capabilities><tt:Media xmlns:tt="http://www.onvif.org/ver10/media/wsdl"><tt:XAddr>http://192.168.1.50/onvif/media_service</tt:XAddr></tt:Media></tds:Capabilities></tds:GetCapabilitiesResponse>"""
+        assertEquals("http://192.168.1.50/onvif/media_service", OnvifProbe.parseMediaXaddr(caps))
+        val profiles = """<trt:GetProfilesResponse xmlns:trt="http://www.onvif.org/ver10/media/wsdl"><trt:Profiles token="profile_1" fixed="true"><trt:Name>main</trt:Name></trt:Profiles></trt:GetProfilesResponse>"""
+        assertEquals(listOf("profile_1"), OnvifProbe.parseProfileTokens(profiles))
+        val stream = """<trt:GetStreamUriResponse xmlns:trt="http://www.onvif.org/ver10/media/wsdl"><trt:MediaUri><tt:Uri>rtsp://192.168.1.50:554/live</tt:Uri></tt:MediaUri></trt:GetStreamUriResponse>"""
+        assertEquals("rtsp://192.168.1.50:554/live", OnvifProbe.parseStreamUri(stream))
+    }
+
     @Test fun buildsBasicAndDigestAuthorization() {
         val basic = OnvifProbe.buildAuthorization("Basic realm=\"cam\"", "http://192.168.1.5/onvif/device_service", "POST", OnvifCredentials("admin", "secret"))
         assertEquals("Basic YWRtaW46c2VjcmV0", basic)
