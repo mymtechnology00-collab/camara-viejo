@@ -1,18 +1,20 @@
-# CamProbe — Diagnóstico de cámaras IP y IoT
+# CamProbe 1.0.1 — Diagnóstico de cámaras IP y IoT (edición Android 7+)
 
 **CamProbe** es una aplicación Android de **diagnóstico y recopilación de evidencia** para investigar cámaras IP desconocidas, incluidas cámaras E27 con Wi-Fi 2,4 GHz que se configuran con Yi IoT. No controla la cámara, no transmite vídeo, no usa credenciales de Yi IoT y no modifica firmware.
 
-Repositorio: <https://github.com/mymtechnology00-collab/Camara>
+Repositorio de esta edición: <https://github.com/mymtechnology00-collab/camara-viejo>
+
+La versión original para Android 10+ (CamProbe 1.0.0) permanece sin cambios en <https://github.com/mymtechnology00-collab/Camara>.
 
 ## Descarga del APK
 
-- **APK instalable (Android 10 o superior, 2,8 MB):** [CamProbe-1.0.0.apk](https://github.com/mymtechnology00-collab/Camara/raw/main/dist/CamProbe-1.0.0.apk)
-- **Suma SHA-256:** `a9c9bccd2c0a7d444b9ec6bcd5c6c0f79ca5f674afe59ff4e4911b2a5a54f22a` ([SHA256SUMS.txt](https://github.com/mymtechnology00-collab/Camara/blob/main/dist/SHA256SUMS.txt))
-- **Código fuente completo:** [repositorio Camara](https://github.com/mymtechnology00-collab/Camara)
+- **APK instalable (Android 7.0 o superior, 1,5 MB):** [CamProbe-1.0.1.apk](https://github.com/mymtechnology00-collab/camara-viejo/raw/main/dist/CamProbe-1.0.1.apk)
+- **Suma SHA-256:** `3000f41813b83a0f592d67c3a9fa39a9c42b7036cdaa704e0c50c15b6f32d847` ([SHA256SUMS.txt](https://github.com/mymtechnology00-collab/camara-viejo/blob/main/dist/SHA256SUMS.txt))
+- **Código fuente completo:** [repositorio camara-viejo](https://github.com/mymtechnology00-collab/camara-viejo)
 
-El APK es una compilación **release optimizada con R8**, firmada con la **clave de depuración de Android** para permitir la instalación directa (sideload). Es instalable y verificable con `apksigner`, pero no está firmado con una clave de publicación propia ni preparado para Google Play. Para distribuir de forma amplia, genera tu propia clave y vuelve a firmar (ver [Compilación y firma](#compilación-y-firma)).
+El APK es una compilación **release optimizada con R8**, con `minSdk 24` (Android 7.0) y firmada con **v1 (JAR), v2 y v3** usando la **clave de depuración de Android** para permitir la instalación directa (sideload). Es instalable y verificable con `apksigner`, pero no está firmado con una clave de publicación propia ni preparado para Google Play. Para distribuir de forma amplia, genera tu propia clave y vuelve a firmar (ver [Compilación y firma](#compilación-y-firma)).
 
-**Estado de verificación:** el proyecto compila en el Sandbox con JDK 17, Android SDK 35 y Gradle 8.9; pasan 23 pruebas unitarias; el APK release se generó, se verificó con `apksigner` y se comprobó que conserva las clases de Room y los serializadores de los informes. **No se dispone de un dispositivo Android físico en el Sandbox**, por lo que las pruebas en hardware real (BLE, Wi-Fi, cámara E27) están pendientes y se documentan en [TESTING.md](TESTING.md).
+**Estado de verificación:** el proyecto compila en el Sandbox con JDK 17, Android SDK 35 y Gradle 8.9; pasan 23 pruebas unitarias; el APK 1.0.1 se generó, se firmó con v1+v2+v3, se verificó con `apksigner` y `aapt2`, y se comprobó que conserva las clases de Room y los serializadores de los informes. **No se dispone de un dispositivo Android físico en el Sandbox**, por lo que las pruebas en hardware real (Android 7, BLE, Wi-Fi, cámara E27) están pendientes y se documentan en [TESTING.md](TESTING.md).
 
 ## Qué hace
 
@@ -29,7 +31,7 @@ El APK es una compilación **release optimizada con R8**, firmada con la **clave
 
 ## Inicio rápido
 
-1. Instala `dist/CamProbe-1.0.0.apk` en un Android 10+ (activa «Instalar apps desconocidas» para el navegador o gestor de archivos).
+1. Instala `dist/CamProbe-1.0.1.apk` en un Android 7.0+ (activa «Instalar apps desconocidas» para el navegador o gestor de archivos).
 2. Abre **Ajustes**, activa la confirmación de uso autorizado y concedes los permisos. La app explica cada permiso.
 3. Conecta el teléfono a la misma red Wi-Fi local que la cámara.
 4. En **Inicio**, pulsa **Escanear red local** y espera al descubrimiento.
@@ -44,9 +46,9 @@ El APK es una compilación **release optimizada con R8**, firmada con la **clave
 |---|---|
 | `INTERNET`, `ACCESS_NETWORK_STATE` | Conexiones TCP/UDP y comprobaciones dentro de la red local. La app no sube informes ni telemetría. |
 | `ACCESS_WIFI_STATE`, `CHANGE_WIFI_MULTICAST_STATE` | Leer la red Wi-Fi activa y recibir respuestas multicast de WS-Discovery. |
-| `BLUETOOTH`, `BLUETOOTH_ADMIN` (Android 10-11) | Escaneo BLE en versiones antiguas. |
+| `BLUETOOTH`, `BLUETOOTH_ADMIN` (Android 7-11) | Escaneo BLE en versiones antiguas. |
 | `BLUETOOTH_SCAN` (Android 12+, `neverForLocation`) y `BLUETOOTH_CONNECT` | Descubrir y conectar a dispositivos BLE para enumerar GATT. |
-| `ACCESS_FINE_LOCATION` y `ACCESS_COARSE_LOCATION` | Android 10-11 lo exige para BLE; en Android 12+ se usa para leer el SSID de la Wi-Fi. La app no obtiene ni envía tu ubicación. |
+| `ACCESS_FINE_LOCATION` y `ACCESS_COARSE_LOCATION` | Android 7-11 lo exige para BLE; en Android 12+ se usa para leer el SSID de la Wi-Fi. La app no obtiene ni envía tu ubicación. |
 | `NEARBY_WIFI_DEVICES` (Android 13+, `neverForLocation`) | Consultar la red Wi-Fi activa. |
 
 Privacidad y seguridad:
@@ -112,25 +114,31 @@ echo "sdk.dir=/ruta/a/Android/Sdk" > local.properties
 # 4. APK release optimizado (R8 + recursos reducidos)
 ./gradlew assembleRelease
 # Salida: app/build/outputs/apk/release/app-release.apk
+
+# 5. Firmar con v1 (JAR) + v2 + v3 para el APK publicado
+./scripts/sign-compat.sh
+# Salida: dist/CamProbe-1.0.1.apk
 ```
 
 También se puede abrir la carpeta del proyecto en Android Studio (Ladybug o posterior), sincronizar Gradle y ejecutar en un dispositivo físico.
 
-**Firma:** la configuración release usa actualmente la clave de depuración para que el APK publicado se pueda instalar directamente. Para una distribución propia:
+**Firma:** `./gradlew assembleRelease` usa una configuración `releaseCompat` con la clave de depuración estándar (`~/.android/debug.keystore`). Como `minSdk` es 24, Android Gradle Plugin genera firma v2+v3; para incluir también la firma v1 (JAR) el APK publicado se pasa por `scripts/sign-compat.sh`, que fuerza v1+v2+v3 con `apksigner`. El script usa por defecto `androiddebugkey`; si la clave aún no existe, ejecuta antes `./gradlew assembleDebug` o ábrelo una vez en Android Studio.
+
+Para una distribución con clave propia:
 
 1. Genera un keystore: `keytool -genkeypair -v -keystore camprobe-release.jks -alias camprobe -keyalg RSA -keysize 2048 -validity 10000`.
-2. Añade un `signingConfigs` de release en `app/build.gradle.kts` leyendo las contraseñas de variables de entorno o de un archivo no versionado.
-3. Cambia `signingConfig = signingConfigs.getByName("debug")` por tu configuración y vuelve a ejecutar `./gradlew assembleRelease`.
+2. Exporta `CAMPROBE_KEYSTORE`, `CAMPROBE_KEY_ALIAS`, `CAMPROBE_KEYSTORE_PASS` y `CAMPROBE_KEY_PASS`, y ejecuta `./scripts/sign-compat.sh` sobre el APK de release. También puedes sustituir la configuración `releaseCompat` en `app/build.gradle.kts` por tu propia configuración.
+3. Vuelve a ejecutar `./gradlew assembleRelease` y el script de firma.
 
-El keystore de depuración usado aquí es el estándar de Android (`~/.android/debug.keystore`); cualquiera con esa clave podría firmar una actualización. No lo uses para publicar en tiendas.
+El keystore de depuración usado aquí es el estándar de Android; cualquiera con esa clave podría firmar una actualización. No lo uses para publicar en tiendas.
 
 ## Instalación
 
 ```bash
-adb install -r dist/CamProbe-1.0.0.apk
+adb install -r dist/CamProbe-1.0.1.apk
 ```
 
-O copia el APK al teléfono y ábrelo desde el gestor de archivos. La app pide Android 10 (API 29) como mínimo y tiene como objetivo API 35.
+O copia el APK al teléfono y ábrelo desde el gestor de archivos. La app pide Android 7.0 (API 24) como mínimo y tiene como objetivo API 35. Los iconos incluyen versiones PNG heredadas para Android 7.x y adaptativas para Android 8+.
 
 ## Metodología de análisis de nube
 
@@ -160,7 +168,7 @@ El estado de dependencia de nube solo pasa a **Ruta local probable** si RTSP est
 ## Pruebas
 
 - **Unitarias:** 23 pruebas en 6 suites: red IPv4, puertos, RTSP, HTTP, ONVIF e informes. Ejecutar con `./gradlew testDebugUnitTest`.
-- **Verificación del APK:** `apksigner verify`, `aapt2 dump badging` y revisión de clases Room/serializadores en el DEX.
+- **Verificación del APK:** `apksigner verify --verbose --min-sdk-version 23 dist/CamProbe-1.0.1.apk` (v1+v2+v3), `aapt2 dump badging` (minSdk 24), comprobación de `zipalign` y revisión de clases Room/serializadores en el DEX.
 - **Guía física paso a paso:** [TESTING.md](TESTING.md).
 
 ## Documentación

@@ -1,6 +1,8 @@
 # CamProbe: informe de etapas, archivos y compilación
 
-Proyecto: **CamProbe 1.0.0** · Paquete: `com.camprobe.diagnostic` · `minSdk 29` · `targetSdk 35`.
+Proyecto: **CamProbe 1.0.1 (edición Android 7+)** · Paquete: `com.camprobe.diagnostic` · `minSdk 24` · `targetSdk 35`.
+
+Repositorio de esta edición: <https://github.com/mymtechnology00-collab/camara-viejo>. La versión 1.0.0 para Android 10+ permanece en <https://github.com/mymtechnology00-collab/Camara>.
 
 Este documento resume qué se creó en cada etapa, qué responsabilidad tiene cada archivo, qué se compiló y qué queda pendiente de prueba física. No sustituye al [README](../README.md), a [TESTING.md](../TESTING.md) ni a la [guía de investigación](INVESTIGATION_GUIDE.md).
 
@@ -15,13 +17,24 @@ Este documento resume qué se creó en cada etapa, qué responsabilidad tiene ca
 | Kotlin | 2.0.21 |
 | Compose BOM | 2024.12.01 |
 | Pruebas unitarias | 23 pruebas, 6 suites, 0 fallos (`./gradlew testDebugUnitTest`) |
-| APK debug | Generado; 57 MB (incluye todas las clases de iconos) |
-| APK release | Generado; 2,8 MB, R8 + reducción de recursos, firma v2 con clave de depuración |
-| Verificación | `apksigner verify` correcto; `aapt2 dump badging` correcto; serializadores y Room presentes en el DEX |
-| APK publicado | `dist/CamProbe-1.0.0.apk`, SHA-256 `a9c9bccd2c0a7d444b9ec6bcd5c6c0f79ca5f674afe59ff4e4911b2a5a54f22a` |
+| APK debug | Generado; ~57 MB (incluye todas las clases de iconos) |
+| APK release | Generado; 1,5 MB, R8 + reducción de recursos, minSdk 24, firmado con v1+v2+v3 con clave de depuración |
+| Verificación | `apksigner verify --min-sdk-version 23`: v1+v2+v3 correctas; `aapt2`: minSdk 24; `zipalign` correcto; serializadores y Room presentes en el DEX |
+| APK publicado | `dist/CamProbe-1.0.1.apk` (1.544.105 bytes), SHA-256 `3000f41813b83a0f592d67c3a9fa39a9c42b7036cdaa704e0c50c15b6f32d847` |
 | Prueba en dispositivo físico | **Pendiente**: el Sandbox no tiene teléfono ni cámara E27 |
 
 El APK release está firmado con la clave de depuración estándar de Android para permitir sideload. No es una firma de producción. Ver [Compilación y firma](../README.md#compilación-y-firma).
+
+## Edición Android 7+ (1.0.1)
+
+Cambios respecto a 1.0.0 para resolver el error de análisis de paquete en Android 7:
+
+- `minSdk` baja de 29 a 24 (Android 7.0), manteniendo `targetSdk 35` y todas las funciones en versiones modernas.
+- Todas las APIs posteriores a API 24 están protegidas con `Build.VERSION.SDK_INT`: permisos BLE/Wi-Fi de Android 12/13, `ScanResult.isConnectable` (API 26), `BluetoothGatt` moderno (API 33) y permisos de ubicación.
+- Se sustituye `java.util.Base64` (API 26) por una codificación Base64 propia para el reto HTTP Basic de ONVIF.
+- Se añaden iconos PNG heredados en `mipmap-mdpi` a `mipmap-xxxhdpi` para Android 7.x, manteniendo los iconos adaptativos de Android 8+.
+- El APK se firma con v1 (JAR), v2 y v3 mediante `scripts/sign-compat.sh`; la configuración de release usa `minSdk 24` y la clave de depuración para sideload.
+- Se mantiene la versión 1.0.0 en el repositorio Camara para Android 10+; esta edición vive en `camara-viejo`.
 
 ## Etapa 1. Proyecto Android y pantalla principal
 
@@ -184,8 +197,8 @@ Se ejecutaron:
 
 - `./gradlew testDebugUnitTest`: 23 pruebas, 0 fallos.
 - `./gradlew assembleDebug`: correcto (57 MB).
-- `./gradlew assembleRelease`: correcto (2,8 MB) con R8, reducción de recursos y firma v2 de depuración.
-- `apksigner verify`, `aapt2 dump badging`, inspección de DEX.
+- `./gradlew assembleRelease` (1.0.1): correcto (1,5 MB) con R8, reducción de recursos, `minSdk 24` y firma v1+v2+v3 de depuración mediante `scripts/sign-compat.sh`.
+- `apksigner verify --min-sdk-version 23`, `aapt2 dump badging`, `zipalign -c` e inspección de DEX.
 
 Correcciones durante la compilación:
 
@@ -200,7 +213,7 @@ Correcciones durante la compilación:
 
 Pendiente (no ejecutable en el Sandbox):
 
-- Probar en al menos dos teléfonos Android 10-15 y con las cámaras E27 reales.
+- Probar en al menos dos teléfonos Android 7-15 (empezando por el teléfono Android 7 del usuario) y con las cámaras E27 reales.
 - Medir consumo, tiempos de escaneo y estabilidad de GATT en hardware.
 - Ajustar ONVIF/RTSP según las respuestas reales de las cámaras.
 - Completar el protocolo de captura Wireshark y adjuntar resultados al informe de ingeniería.

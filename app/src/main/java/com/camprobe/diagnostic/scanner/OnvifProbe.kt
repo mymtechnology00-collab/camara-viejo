@@ -10,7 +10,6 @@ import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.MessageDigest
-import java.util.Base64
 import java.util.Locale
 import java.util.UUID
 
@@ -318,7 +317,7 @@ object OnvifProbe {
     fun buildAuthorization(challenge: String, url: String, method: String, credentials: OnvifCredentials): String? {
         val trimmed = challenge.trim()
         if (trimmed.startsWith("Basic", ignoreCase = true)) {
-            val token = Base64.getEncoder().encodeToString("${credentials.username}:${credentials.password}".toByteArray(Charsets.UTF_8))
+            val token = base64Encode("${credentials.username}:${credentials.password}".toByteArray(Charsets.UTF_8))
             return "Basic $token"
         }
         if (!trimmed.startsWith("Digest", ignoreCase = true)) return null
@@ -355,6 +354,26 @@ object OnvifProbe {
             if (qop != null) append(", qop=$qop, nc=$nc, cnonce=\"$cnonce\"")
         }
         return header
+    }
+
+    /** Base64 propia para no depender de java.util.Base64 (API 26) en Android 7. */
+    private fun base64Encode(bytes: ByteArray): String {
+        val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+        val out = StringBuilder((bytes.size + 2) / 3 * 4)
+        var i = 0
+        while (i < bytes.size) {
+            val b0 = bytes[i].toInt() and 0xFF
+            val has1 = i + 1 < bytes.size
+            val has2 = i + 2 < bytes.size
+            val b1 = if (has1) bytes[i + 1].toInt() and 0xFF else 0
+            val b2 = if (has2) bytes[i + 2].toInt() and 0xFF else 0
+            out.append(alphabet[b0 shr 2])
+            out.append(alphabet[((b0 and 0x03) shl 4) or (b1 shr 4)])
+            out.append(if (has1) alphabet[((b1 and 0x0F) shl 2) or (b2 shr 6)] else '=')
+            out.append(if (has2) alphabet[b2 and 0x3F] else '=')
+            i += 3
+        }
+        return out.toString()
     }
 
     private fun md5Hex(value: String): String =

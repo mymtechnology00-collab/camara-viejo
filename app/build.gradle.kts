@@ -12,10 +12,10 @@ android {
 
     defaultConfig {
         applicationId = "com.camprobe.diagnostic"
-        minSdk = 29
+        minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,11 +23,25 @@ android {
         }
     }
 
+    signingConfigs {
+        create("releaseCompat") {
+            // Firma de depuración estándar para sideload, con v1 (JAR), v2 y v3 para Android 7-15.
+            // Si la clave aún no existe, ejecuta antes ./gradlew assembleDebug o usa tu propia clave.
+            storeFile = File(System.getProperty("user.home"), ".android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
+
     buildTypes {
         release {
             // Firmado con la clave de depuración para permitir instalación directa (sideload).
             // Para publicar en Google Play o distribuir a gran escala, genera y usa tu propia clave.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("releaseCompat")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

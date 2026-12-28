@@ -7,7 +7,7 @@ Esta guía explica cómo usar CamProbe para investigar una cámara E27 genérica
 ## 1. Material necesario
 
 - Dos cámaras E27 de prueba (o una, repetir el procedimiento).
-- Teléfono Android 10+ con CamProbe instalada.
+- Teléfono Android 7.0+ con CamProbe 1.0.1 instalada (edición `camara-viejo`).
 - Red Wi-Fi 2,4 GHz de laboratorio con acceso al router.
 - PC con Wireshark y, preferiblemente, un punto de acceso con espejo de puerto o captura Wi-Fi en modo monitor.
 - Cuaderno o plantilla para registrar hora, escenario y observaciones.

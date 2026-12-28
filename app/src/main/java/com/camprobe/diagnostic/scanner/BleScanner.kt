@@ -203,7 +203,7 @@ class BleScanner(context: Context) {
             rssi = result.rssi,
             manufacturerData = manufacturerData,
             serviceUuids = serviceUuids,
-            connectable = result.isConnectable
+            connectable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) result.isConnectable else false
         )
         val listener = synchronized(this) { scanListener }
         listener?.onDevice(info)
@@ -297,11 +297,7 @@ class BleScanner(context: Context) {
             }
         }
         try {
-            val connection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
-            } else {
-                device.connectGatt(appContext, false, callback)
-            }
+            val connection = device.connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
             if (connection == null) {
                 listener.onError("No se pudo iniciar la conexión GATT.")
                 return
